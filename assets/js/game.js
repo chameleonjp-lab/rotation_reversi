@@ -4114,7 +4114,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         // One complete circuit. Interpolate only between adjacent squares,
         // so the rotating discs never cut diagonally across a corner.
         const offset = spin ? ease(phase) * plan.rings[spin.ring].length : 0;
+        const nextPosition = (ring, pos) => {
+          const prev = Math.floor(pos), blend = pos - prev;
+          const [r0, c0] = ring[prev % ring.length], [r1, c1] = ring[(prev + 1) % ring.length];
+          return {r: r0 + (r1 - r0) * blend, c: c0 + (c1 - c0) * blend};
+        };
         const pieces = [];
+        let occupiedSpin = false;
         for (let i = 0; i < plan.placements.length; i++) {
           const item = plan.placements[i];
           const age = elapsed - i * plan.spacing;
@@ -4122,18 +4128,14 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           const landing = Math.min(1, age / plan.landDuration);
           let {r, c} = item;
           if (spin?.ring === item.layer) {
-            const ring = plan.rings[item.layer];
-            const pos = item.position + offset;
-            const prev = Math.floor(pos);
-            const blend = pos - prev;
-            const [r0, c0] = ring[prev % ring.length], [r1, c1] = ring[(prev + 1) % ring.length];
-            r = r0 + (r1 - r0) * blend;
-            c = c0 + (c1 - c0) * blend;
+            ({r, c} = nextPosition(plan.rings[item.layer], item.position + offset));
+            occupiedSpin = true;
           }
           pieces.push({r, c, color: item.color, lift: 0.6 * (1 - ease(landing)),
             alpha: Math.min(1, 0.32 + landing * 2)});
         }
-        return {pieces, spinIndex};
+        return {pieces, spinIndex, emptyRingMarker: spin && !occupiedSpin
+          ? nextPosition(plan.rings[spin.ring], offset) : null};
       }
 
       function playResultEnding() {
@@ -4195,6 +4197,15 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             }
           }
           if (frame.spinIndex >= 0) plan.lastSpin = frame.spinIndex;
+        }
+        // In an early-ended game some rings have no discs. A single PCB light
+        // shows their circuit without pretending an empty square is occupied.
+        if (frame.emptyRingMarker) {
+          const {bx, by} = cellCenter(frame.emptyRingMarker.r, frame.emptyRingMarker.c);
+          const point = project3D(bx, by, 0.045, cam);
+          const markerSize = Math.max(2, size / BOARD_SIZE * 0.06);
+          resultSnapshotCtx.fillStyle = "#fbbf24";
+          resultSnapshotCtx.fillRect(point.x - markerSize / 2, point.y - markerSize / 2, markerSize, markerSize);
         }
         frame.pieces.sort((a, b) => a.r - b.r || a.c - b.c);
         for (const piece of frame.pieces) {

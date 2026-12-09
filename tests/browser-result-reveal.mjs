@@ -14,10 +14,10 @@ const hook=`
       cues=[];
       Object.assign(state,{mode:'pvp',boardSize:n,viewMode:'top',rotationMode:'ccw'});
       startNewMatch();
-      state.board=Array.from({length:n},(_,r)=>Array.from({length:n},(_,c)=>kind==='sparse'&&(r+c)%3===0 ? EMPTY : 1+((c%2)^(r%2))));
+      state.board=Array.from({length:n},(_,r)=>Array.from({length:n},(_,c)=>(kind==='sparse'&&(r+c)%3===0 || kind==='aborted'&&(r<n/2-1||r>n/2||c<n/2-1||c>n/2)) ? EMPTY : 1+((c%2)^(r%2))));
       state.moveCount=n*n-4;
       // Simulate a normal finished position, including the legal engine's terminal branch.
-      if(kind==='sparse'){state.gameOver=true;populateResultData();}else{advanceTurn();}
+      if(kind!=='full'){state.gameOver=true;populateResultData();}else{advanceTurn();}
       return {board:cloneBoard(state.board),cues:[...cues]};
    },
    open(){setScreen('result');return resultReveal;},
@@ -25,6 +25,11 @@ const hook=`
    at(ms){ renderResultSnapshot(resultReveal.start+ms,true);return [...cues]; },
    board(){return cloneBoard(state.board);},
    cues(){return [...cues];},
+   mute(){ AudioFX.enabled=false; },
+   unmute(){ AudioFX.enabled=true; },
+   isFinished(){return resultReveal?.finished;},
+   pixelHash(){const c=resultSnapshotCanvas;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let hash=0;for(const byte of d)hash=(Math.imul(hash,31)+byte)>>>0;return hash;},
+   compareSettled(){const old=resultReveal;const prev=this.pixelHash();resultReveal=null;renderResultSnapshot();resultReveal=old;return {prev,next:this.pixelHash()};},
    returnFromBoard(){setScreen('game');setScreen('result');return resultReveal;},
    hide(){setScreen('home');},
  };
@@ -78,9 +83,26 @@ try{
   assert.equal(resumed.finished,true);
   results.push({size,kind,rings:plan.spins.length,duration:plan.end,ending:done.at(-1)});
  }
+ const empty=await p.evaluate(()=>{
+   const a=revealTest, start=a.start(10,'aborted'),plan=a.open();
+   const checks=plan.spins.map(x=>a.frame(x.start+x.duration*0.25));
+   a.hide();
+   return {start,cue:a.cues(),follows:checks.map(x=>!!x.emptyRingMarker),finished:a.isFinished()};
+ });
+ assert.deepEqual(empty.follows,[false,true,true,true,true]);
+ assert.equal(empty.finished,true);
+ assert.deepEqual(empty.cue,['place']);
+ const live=await p.evaluate(()=>{const a=revealTest;a.start(6,'full');a.mute();const plan=a.open();return {first:a.pixelHash(),duration:plan.end};});
+ const snap=await p.evaluate(()=>revealTest.pixelHash());
+ await p.waitForFunction(()=>revealTest.isFinished(),undefined,{timeout:live.duration+3000});
+ const final=await p.evaluate(()=>({compare:revealTest.compareSettled(),cues:revealTest.cues()}));
+ assert.notEqual(live.first,final.compare.prev);
+ assert.equal(final.compare.prev,final.compare.next);
+ assert.deepEqual(final.cues,[]);
+ if(process.env.REVEAL_SCREENSHOT)await p.screenshot({path:process.env.REVEAL_SCREENSHOT});
  await p.emulateMedia({reducedMotion:'reduce'});
- const reduce=await p.evaluate(()=>{const a=revealTest;a.start(6,'full');const s=a.open();return {finished:s.finished,cues:a.cues()};});
+ const reduce=await p.evaluate(()=>{const a=revealTest;a.start(6,'full');a.unmute();const s=a.open();return {finished:s.finished,cues:a.cues()};});
  assert.equal(reduce.finished,true);assert.deepEqual(reduce.cues,['draw']);
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({results,reducedMotion:reduce,errors}));
+ console.log(JSON.stringify({results,emptyRings:empty.follows,finalFrameMatchesStatic:true,mute:true,reducedMotion:reduce,errors}));
 }finally{await browser.close();}
