@@ -873,3 +873,136 @@ html, body { overscroll-behavior: none; }
 #result-share-dialog a, #result-share-close { padding: 9px; display: block; text-align: center; overflow-wrap: anywhere; }
 #result-share-dialog a[hidden] { display: none; }
 #result-share-close { margin-top: 9px; width: 100%; }
+
+/* Wide screens: spend the extra width on larger controls and a readable
+   two-column result, without changing the touch-sized layouts. */
+@container rrHome (min-width: 900px) and (min-height: 420px) {
+  #screen-home .home-shell {
+    --rr-home-gap: clamp(10px, 1.9cqh, 22px);
+    --rr-home-button: clamp(38px, 7.2cqh, 64px);
+    max-width: min(74rem, 94cqw);
+    gap: var(--rr-home-gap);
+  }
+  #screen-home .home-header { gap: clamp(12px, 2.6cqh, 28px); }
+  #screen-home .home-emblem-box {
+    width: clamp(54px, 12cqh, 126px);
+    height: clamp(54px, 12cqh, 126px);
+  }
+  #screen-home #home-title-main {
+    font-size: clamp(30px, 5.7cqh, 58px);
+    letter-spacing: .07em;
+  }
+  #screen-home #home-title-sub { display: block; font-size: clamp(11px, 1.6cqh, 16px); }
+  #screen-home .home-panel {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(8px, 1.6cqh, 20px) clamp(10px, 1.6cqw, 28px);
+    padding: clamp(10px, 2.1cqh, 30px);
+  }
+  #screen-home .home-panel > * { grid-column: 1 / -1; }
+  #screen-home .home-panel > :is(.home-grid-choice, .home-mode-choice, .home-rotation-choice) {
+    grid-column: span 1;
+  }
+  #screen-home .home-panel .mech-well { gap: 4px; padding: 4px; }
+  #screen-home .home-panel :is([id^="lbl-home-"], #home-size-rule-note, #online-status-note) {
+    font-size: clamp(12px, 1.6cqh, 16px);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    letter-spacing: .035em;
+  }
+  #screen-home .home-seg-btn, #screen-home #btn-online-join {
+    min-height: var(--rr-home-button);
+    padding: 4px 5px;
+    font-size: clamp(14px, 2.2cqh, 20px);
+    letter-spacing: 0;
+  }
+  #screen-home .home-cta {
+    min-height: calc(var(--rr-home-button) + 5px);
+    padding-block: 5px;
+    font-size: clamp(15px, 2.55cqh, 24px);
+    letter-spacing: .09em;
+  }
+  #screen-home :is(#home-btn-lang, #home-btn-sound, #home-btn-rules) {
+    min-height: clamp(34px, 6.5cqh, 56px);
+    padding: 5px clamp(9px, 1.5cqw, 22px);
+    font-size: clamp(12px, 1.9cqh, 18px);
+  }
+  #screen-home #home-sound-svg { width: 19px; height: 19px; }
+  #screen-home #home-cpu-settings > .mech-well {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  #screen-home #home-cpu-settings > .mech-well > .grid { display: contents; }
+  #screen-home #home-cpu-settings .home-seg-btn { min-width: 0; }
+  #screen-home :is(#proto-status-tag, #proto-beta-status-tag, #proto-omega-tag) {
+    font-size: clamp(8px, 1.15cqh, 12px);
+    letter-spacing: 0;
+  }
+  #screen-home :is(#proto-alpha-label, #proto-beta-label, #proto-omega-label) {
+    min-width: 0;
+    word-break: normal;
+    hyphens: auto;
+  }
+  #screen-home #home-bottom-options { gap: clamp(10px, 1.6cqw, 28px); }
+  #screen-home #home-online-settings:not(.hidden) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 6px clamp(10px, 1.6cqw, 28px);
+  }
+  #screen-home #home-online-settings > :is(#btn-online-resume, #online-status-note) {
+    grid-column: 1 / -1;
+  }
+  #screen-home :is(#online-room-input, #btn-online-resume, #btn-online-leave) {
+    min-height: var(--rr-home-button);
+    font-size: clamp(13px, 2.2cqh, 19px);
+  }
+}
+
+#screen-result { container-name: rrResult; }
+@container rrResult (min-width: 900px) and (min-height: 420px) {
+  #screen-result .result-shell {
+    grid-template-columns: minmax(0, 1fr) clamp(21rem, 35cqw, 39rem);
+    max-width: 104rem;
+    max-height: 100%;
+    column-gap: clamp(14px, 3.4cqw, 58px);
+    padding-inline: clamp(8px, 2.6cqw, 38px);
+  }
+  #screen-result .result-board-slot { place-items: center end; }
+  #screen-result .result-board-chassis { width: min(100cqw, 100cqh, 57rem); }
+  #screen-result .result-panel {
+    --rr-result-gap: clamp(8px, 1.8cqh, 25px);
+    padding: clamp(12px, 2.9cqh, 32px);
+    gap: var(--rr-result-gap);
+  }
+  #screen-result .result-panel > div { row-gap: var(--rr-result-gap); }
+  #screen-result #result-title { font-size: clamp(29px, 6.2cqh, 65px); line-height: 1.28; }
+  #screen-result :is(#result-kicker, #result-subtitle, #res-stat-undo, #res-undo-label, #result-unlock-note) {
+    font-size: clamp(12px, 2cqh, 20px);
+  }
+  #screen-result :is(#res-label-black, #res-label-white, #res-stat-size, #res-stat-moves, #res-stat-shifts, #res-stat-mode) {
+    font-size: clamp(13px, 2cqh, 20px);
+  }
+  #screen-result :is(#res-hdr-matrix, #res-hdr-moves, #res-hdr-shifts) {
+    font-size: clamp(10px, 1.55cqh, 16px);
+  }
+  #screen-result .result-panel .grid-cols-3 {
+    grid-template-columns: minmax(0, 1.55fr) repeat(2, minmax(0, 1fr));
+  }
+  #screen-result :is(#final-black, #final-white) {
+    font-size: clamp(31px, 8cqh, 80px);
+    line-height: 1.02;
+  }
+  #screen-result .result-panel .mech-well { padding-block: clamp(4px, 1.1cqh, 13px); }
+  #screen-result .result-panel button {
+    min-height: clamp(36px, 7.3cqh, 68px);
+    font-size: clamp(12px, 2.15cqh, 23px);
+    line-height: 1.15;
+    letter-spacing: .025em;
+    padding-block: 5px;
+  }
+  #screen-result #btn-play-again {
+    min-height: clamp(40px, 8.35cqh, 76px);
+    font-size: clamp(15px, 2.55cqh, 26px);
+  }
+}
