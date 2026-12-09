@@ -3667,6 +3667,44 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
 
+      function chooseNormalCasualMove(cpuPlayer, humanPlayer) {
+        const legal = getLegalMoves(state.board, cpuPlayer);
+        if (legal.length === 0) return null;
+        if (legal.length === 1) return legal[0];
+        const size = BOARD_SIZE;
+        const T = getBetaTables(size);
+        const noiseScale = 44;
+        const cornerW = 18;
+        const flipW = 2.5;
+        const mobW = 0.4;
+        let best = legal[0];
+        let bestScore = -1e9;
+        for (const mv of legal) {
+          const nb = state.board.map(row => row.slice());
+          nb[mv.r][mv.c] = cpuPlayer;
+          for (const [fr, fc] of mv.flips) nb[fr][fc] = cpuPlayer;
+          const idx = mv.r * size + mv.c;
+          let sc = mv.flips.length * flipW;
+          if (T.isCorner[idx]) sc += cornerW;
+          else if (T.isEdge[idx]) sc += cornerW * 0.2;
+          else sc += T.posW[idx] * 0.2;
+          const oppLegal = getLegalMoves(nb, humanPlayer);
+          sc -= oppLegal.length * mobW;
+          for (const om of oppLegal) {
+            if (T.isCorner[om.r * size + om.c]) {
+              sc -= cornerW * 0.3;
+              break;
+            }
+          }
+          sc += (Math.random() - 0.5) * noiseScale;
+          if (sc > bestScore) {
+            bestScore = sc;
+            best = mv;
+          }
+        }
+        return best;
+      }
+
       function chooseCpuMove() {
         const cpuPlayer = getCpuColor();
         const humanPlayer = state.playerColor;
@@ -3676,7 +3714,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
         // v18 6段階CPU編成（全モデル進化アップグレード）
         // 普通 -> V8 / 強者 -> V9 / 最強 -> V10 / 試作機α -> 旧・回転駒型決戦兵器(V1) / 試作機β -> そのまま / 回転駒型決戦兵器 -> 最新(V10-ULTIMATE)
-        if (state.difficulty === "normal") return chooseEvoMove(cpuPlayer, humanPlayer, EVO_CFG_V8);
+        if (state.difficulty === "normal") return chooseNormalCasualMove(cpuPlayer, humanPlayer);
         if (state.difficulty === "hard") return chooseEvoMove(cpuPlayer, humanPlayer, EVO_CFG_V9);
         if (state.difficulty === "strongest") return chooseEvoMove(cpuPlayer, humanPlayer, EVO_CFG_V10);
         if (state.difficulty === "proto_alpha") return chooseProtoAlphaV1Move(cpuPlayer, humanPlayer);
