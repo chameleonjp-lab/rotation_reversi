@@ -1628,10 +1628,9 @@ function cloneBoard(b) {
         // The Worker starts at 8×8 before constructing its geometry.
         if (NEXT_CW.length === 0) buildBoardGeometry(size);
         const T = getBetaTables(size);
-        const noiseScale = 44;
-        const cornerW = 18;
-        const flipW = 2.5;
-        const mobW = 0.4;
+        // Introductory presets are board-size specific, never player-color specific.
+        const [noiseScale, cornerW, flipW, mobW, cornerThreatW] = size === 6
+          ? [38, 18, 0.2, -0.4, 0] : size === 8 ? [56, 18, 2.5, 0.4, 0.3] : [56, 18, 2.5, 0.4, 0.3];
         let best = legal[0];
         let bestScore = -1e9;
         for (const mv of legal) {
@@ -1647,7 +1646,7 @@ function cloneBoard(b) {
           sc -= oppLegal.length * mobW;
           for (const om of oppLegal) {
             if (T.isCorner[om.r * size + om.c]) {
-              sc -= cornerW * 0.3;
+              sc -= cornerW * cornerThreatW;
               break;
             }
           }
