@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>回転リバーシ — Rotation Reversi</title>
   <meta name="description" content="1手ごとに盤面の全駒が同心円リングに沿って1マス回転する新感覚リバーシ。6×6・8×8・10×10、右回転・左回転・交互、6段階CPU＆2人対戦・15言語対応。" />
+  <link rel="canonical" href="https://chameleonjp-lab.github.io/rotation_reversi/" />
   <meta name="theme-color" content="#0b130f" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="回転リバーシ — Rotation Reversi" />
@@ -376,10 +377,11 @@
           <button id="btn-play-again" type="button" class="w-full py-3 rounded-lg text-sm font-black tracking-[0.16em] text-white btn-mech-cta">
             もう一局
           </button>
-          <div class="grid grid-cols-2 gap-2">
+          <div class="result-secondary-actions grid gap-2">
             <button id="btn-inspect-board" type="button" class="mech-pill hover:bg-emerald-950/80 text-slate-200 py-2.5 rounded-lg text-xs font-semibold transition">
               盤面を見る
             </button>
+            <button id="btn-result-share" type="button" class="mech-pill text-slate-200 px-1 py-2.5 rounded-lg text-xs font-semibold" aria-haspopup="dialog" disabled>Xにシェア</button>
             <button id="btn-result-home" type="button" class="mech-pill hover:bg-emerald-950/80 text-slate-200 py-2.5 rounded-lg text-xs font-semibold transition">
               ホームへ戻る
             </button>
@@ -388,6 +390,16 @@
       </div>
     </div>
   </section>
+
+  <dialog id="result-share-dialog" class="mech-panel rounded-2xl border border-emerald-700/80" aria-labelledby="result-share-title">
+    <h3 id="result-share-title" class="text-base font-bold text-white">Xにシェア</h3>
+    <p id="result-share-hint" class="text-sm text-slate-300">画像を保存して、Xの投稿画面で添付してください。</p>
+    <div class="result-share-links">
+      <a id="result-share-save" class="mech-pill rounded-lg text-slate-200" download="rotation-reversi-result.png" hidden>画像を保存</a>
+      <a id="result-share-post" class="mech-pill rounded-lg text-slate-200" target="_blank" rel="noopener noreferrer">Xの投稿画面を開く</a>
+    </div>
+    <form method="dialog"><button id="result-share-close" class="mech-pill rounded-lg text-slate-200">閉じる</button></form>
+  </dialog>
 
   <!-- Rules Modal -->
   <div id="modal-rules" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-md hidden items-center justify-center p-4">

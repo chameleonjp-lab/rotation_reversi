@@ -1659,8 +1659,30 @@
         return t.rotShortAlt10 || t.rotShortAlt;
       }
 
+      const SHARE_TEXT = {
+        ja: ["Xにシェア", "画像を保存", "Xの投稿画面を開く", "画像を保存して、Xの投稿画面で添付してください。"],
+        en: ["Share on X", "Save image", "Open X composer", "Save the image, then attach it to your post on X."],
+        es: ["Compartir en X", "Guardar imagen", "Abrir publicación en X", "Guarda la imagen y adjúntala a tu publicación en X."],
+        pt: ["Compartilhar no X", "Salvar imagem", "Abrir postagem no X", "Salve a imagem e anexe-a à sua postagem no X."],
+        "zh-CN": ["分享到 X", "保存图片", "打开 X 发帖界面", "保存图片后，将其附加到 X 帖子。"],
+        fr: ["Partager sur X", "Enregistrer l’image", "Ouvrir le formulaire X", "Enregistrez l’image, puis joignez-la à votre publication sur X."],
+        de: ["Auf X teilen", "Bild speichern", "Beitrag auf X öffnen", "Speichere das Bild und hänge es an deinen Beitrag auf X an."],
+        ko: ["X에 공유", "이미지 저장", "X 게시 화면 열기", "이미지를 저장한 다음 X 게시물에 첨부하세요."],
+        ru: ["Поделиться в X", "Сохранить изображение", "Открыть редактор X", "Сохраните изображение и прикрепите его к публикации в X."],
+        it: ["Condividi su X", "Salva immagine", "Apri il compositore X", "Salva l’immagine e allegala al tuo post su X."],
+        "zh-TW": ["分享到 X", "儲存圖片", "開啟 X 發文畫面", "儲存圖片後，將圖片附加到 X 貼文。"],
+        id: ["Bagikan di X", "Simpan gambar", "Buka pembuat kiriman X", "Simpan gambar, lalu lampirkan pada kiriman di X."],
+        tr: ["X’te paylaş", "Görseli kaydet", "X gönderi ekranını aç", "Görseli kaydedip X gönderine ekle."],
+        vi: ["Chia sẻ lên X", "Lưu ảnh", "Mở trình đăng bài X", "Lưu ảnh rồi đính kèm vào bài đăng trên X."],
+        th: ["แชร์บน X", "บันทึกภาพ", "เปิดหน้าสร้างโพสต์ X", "บันทึกภาพแล้วแนบลงในโพสต์บน X"],
+      };
+
+      function getShareText() {
+        return SHARE_TEXT[currentLang] || SHARE_TEXT.en;
+      }
+
       function T() {
         return I18N[currentLang] || I18N.ja;
       }
 
-export { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, T };
+export { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, T };

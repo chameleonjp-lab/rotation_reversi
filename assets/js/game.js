@@ -1,6 +1,6 @@
 import { createOnlineClient } from "./online-client.js";
 import { ONLINE_ENDPOINT } from "./online-config.js";
-import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, T } from "./i18n.js";
+import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, T } from "./i18n.js";
 
     (function () {
       "use strict";
@@ -2120,6 +2120,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function setScreen(nextScreen) {
+        if (state.screen === "result" && nextScreen !== "result") clearResultShare();
         state.screen = nextScreen;
         if (AudioFX.bgmEnabled && AudioFX.ctx && AudioFX.ctx.state === "running") AudioFX.startBgmIfEnabled();
         document.body.classList.toggle("home-active", nextScreen === "home");
@@ -2134,6 +2135,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         } else if (nextScreen === "result") {
           resultSnapshotTime = performance.now();
           renderResultSnapshot();
+          prepareResultShare();
         } else if (nextScreen === "home" && state.pendingUnlockAnim) {
           const pending = state.pendingUnlockAnim;
           state.pendingUnlockAnim = null;
@@ -4089,6 +4091,128 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         drawSettledDiscs(resultSnapshotCtx, cam);
       }
 
+      const resultShareButton = document.getElementById("btn-result-share");
+      const resultShareDialog = document.getElementById("result-share-dialog");
+      const resultShareSave = document.getElementById("result-share-save");
+      const resultSharePost = document.getElementById("result-share-post");
+      const resultShareHint = document.getElementById("result-share-hint");
+      let shareResult = null;
+
+      function clearResultShare() {
+        if (shareResult?.imageUrl) URL.revokeObjectURL(shareResult.imageUrl);
+        shareResult = null;
+        if (resultShareDialog.open) resultShareDialog.close();
+        resultShareSave.removeAttribute("href");
+        resultSharePost.removeAttribute("href");
+        resultShareButton.disabled = true;
+      }
+
+      function prepareResultShare() {
+        clearResultShare();
+        if (!state.gameOver || state.screen !== "result") return;
+        const value = (id) => document.getElementById(id).textContent.trim();
+        const title = value("home-title-main");
+        const outcome = value("result-title");
+        const detail = value("result-subtitle");
+        const t = T();
+        const online = state.mode === "online" && state.online.myColor;
+        const blackLabel = online ? (state.online.myColor === BLACK ? t.resBlackYou : `${t.resBlackFirst} (${t.oppShort})`) : value("res-label-black");
+        const whiteLabel = online ? (state.online.myColor === WHITE ? t.resWhiteYou : `${t.resWhiteSecond} (${t.oppShort})`) : value("res-label-white");
+        const black = `${blackLabel}  ${value("final-black")}`;
+        const white = `${whiteLabel}  ${value("final-white")}`;
+        const mode = `${value("res-stat-size")} · ${value("res-stat-mode")}`;
+        const moves = `${value("res-hdr-moves")} ${value("res-stat-moves")} · ${value("res-hdr-shifts")} ${value("res-stat-shifts")}`;
+        const undo = state.mode === "cpu" ? `${value("res-undo-label")} ${value("res-stat-undo")}` : "";
+        const note = state.justUnlockedKey ? value("result-unlock-note") : "";
+        const text = [`${title} · ${outcome}`, detail, `${black} / ${white}`, mode].filter(Boolean).join("\n");
+        const gameUrl = document.querySelector('link[rel="canonical"]').href;
+        const intent = new URL("https://x.com/intent/tweet");
+        intent.search = new URLSearchParams({text, url: gameUrl});
+        const result = {text, gameUrl, file: null, imageUrl: null, intent: intent.href};
+        shareResult = result;
+
+        const enable = () => {
+          if (result === shareResult) resultShareButton.disabled = false;
+        };
+        try {
+          const image = document.createElement("canvas");
+          const width = 720, boardSize = 640, boardTop = 104;
+          image.width = width;
+          image.height = note ? 1018 : 986;
+          const ctx = image.getContext("2d");
+          if (!ctx) { enable(); return; }
+          const omega = isOmegaBattle();
+          ctx.fillStyle = "#081510";
+          ctx.fillRect(0, 0, width, image.height);
+          ctx.fillStyle = omega ? "#5c400b" : "#102b21";
+          ctx.fillRect(40, boardTop, boardSize, boardSize);
+          ctx.save();
+          ctx.translate(40, boardTop);
+          const cam = getCameraParams(boardSize, state.targetTilt);
+          drawBoard3D(ctx, cam, resultSnapshotTime, true);
+          drawSettledDiscs(ctx, cam);
+          ctx.restore();
+          ctx.strokeStyle = omega ? "#f5c85d" : "#2b8464";
+          ctx.strokeRect(40.5, boardTop + 0.5, boardSize - 1, boardSize - 1);
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#ecfff5";
+          ctx.font = "800 39px system-ui, sans-serif";
+          ctx.fillText(title, width / 2, 54, 652);
+          ctx.font = "800 36px system-ui, sans-serif";
+          ctx.fillText(outcome, width / 2, 774, 652);
+          ctx.font = "600 21px system-ui, sans-serif";
+          ctx.fillStyle = "#a4ddc2";
+          ctx.fillText(detail, width / 2, 805, 652);
+          ctx.font = "800 29px system-ui, sans-serif";
+          ctx.fillStyle = "#ecfff5";
+          ctx.fillText(black, 193, 851, 292);
+          ctx.fillText(white, 527, 851, 292);
+          ctx.fillStyle = "#a4ddc2";
+          ctx.font = "600 23px system-ui, sans-serif";
+          ctx.fillText(mode, width / 2, 903, 652);
+          ctx.font = "600 20px system-ui, sans-serif";
+          ctx.fillText([moves, undo].filter(Boolean).join(" · "), width / 2, 948, 652);
+          if (note) ctx.fillText(note, width / 2, 985, 652);
+          image.toBlob((blob) => {
+            if (result !== shareResult) return;
+            if (blob) result.file = new File([blob], "rotation-reversi-result.png", {type: "image/png"});
+            enable();
+          }, "image/png");
+        } catch {
+          enable();
+        }
+      }
+
+      async function shareFinishedMatch() {
+        const result = shareResult;
+        if (!result || resultShareButton.disabled) return;
+        if (result.file && typeof navigator.share === "function" && typeof navigator.canShare === "function") {
+          const data = {text: `${result.text}\n${result.gameUrl}`, files: [result.file]};
+          try {
+            if (navigator.canShare(data)) {
+              resultShareButton.disabled = true;
+              await navigator.share(data);
+              return;
+            }
+          } catch (error) {
+            if (error?.name === "AbortError") return;
+          } finally {
+            if (result === shareResult) resultShareButton.disabled = false;
+          }
+        }
+        if (result !== shareResult || !resultShareDialog.isConnected) return;
+        resultSharePost.href = result.intent;
+        if (result.file) {
+          result.imageUrl ??= URL.createObjectURL(result.file);
+          resultShareSave.href = result.imageUrl;
+        }
+        resultShareSave.hidden = !result.file;
+        resultShareHint.hidden = !result.file;
+        if (!resultShareDialog.open) resultShareDialog.showModal();
+      }
+      resultShareButton.addEventListener("click", () => { void shareFinishedMatch(); });
+
       function updateGameUI() {
         const isUndoAvailable = canUndoCpuMove();
         gameBtnUndo.classList.toggle("hidden", state.mode !== "cpu");
@@ -5696,6 +5820,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setText("btn-play-again", t.playAgain);
         setText("btn-inspect-board", t.inspectBoard);
         setText("btn-result-home", t.backHome);
+        const [share, saveImage, openX, shareHint] = getShareText();
+        setText("btn-result-share", share);
+        setText("result-share-title", share);
+        setText("result-share-save", saveImage);
+        setText("result-share-post", openX);
+        setText("result-share-hint", shareHint);
+        setText("result-share-close", t.closeBtn);
 
         setText("rules-modal-title", t.rulesTitle);
         setText("rules-p1-title", t.rulesP1Title);

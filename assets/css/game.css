@@ -855,3 +855,21 @@ html, body { overscroll-behavior: none; }
   #screen-home #home-cpu-settings .home-seg-btn { font-size: 10px; }
   #screen-home .home-seg-btn { min-height: 28px; }
 }
+
+
+/* Keep X, board review and Home on one row without reducing board height. */
+.result-secondary-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.result-secondary-actions > button {
+  min-width: 0; padding-inline: 3px; white-space: normal; overflow-wrap: anywhere; line-height: 1.12;
+}
+#result-share-dialog {
+  color: #e2e8f0; margin: auto; padding: 16px; width: min(28rem, calc(100% - 24px));
+  max-height: calc(var(--rr-viewport-height, 100dvh) - 24px); overflow: auto;
+}
+#result-share-dialog:not([open]) { display: none; }
+#result-share-dialog::backdrop { background: rgb(0 0 0 / .72); }
+#result-share-hint { margin-block: 8px 12px; overflow-wrap: anywhere; }
+.result-share-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#result-share-dialog a, #result-share-close { padding: 9px; display: block; text-align: center; overflow-wrap: anywhere; }
+#result-share-dialog a[hidden] { display: none; }
+#result-share-close { margin-top: 9px; width: 100%; }
