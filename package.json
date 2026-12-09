@@ -1,0 +1,11 @@
+{
+  "name": "rotation-reversi",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.cjs -i tools/tailwind.input.css -o assets/css/utilities.css --minify"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}
