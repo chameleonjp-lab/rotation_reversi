@@ -976,7 +976,7 @@ html, body { overscroll-behavior: none; }
     gap: var(--rr-result-gap);
   }
   #screen-result .result-panel > div { row-gap: var(--rr-result-gap); }
-  #screen-result #result-title { font-size: clamp(29px, 6.2cqh, 65px); line-height: 1.12; }
+  #screen-result #result-title { font-size: clamp(29px, 6.2cqh, 65px); line-height: 1.28; }
   #screen-result :is(#result-kicker, #result-subtitle, #res-stat-undo, #res-undo-label, #result-unlock-note) {
     font-size: clamp(12px, 2cqh, 20px);
   }

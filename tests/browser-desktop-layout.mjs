@@ -28,6 +28,8 @@ try{
  await c.route('**/*',r=>{const u=new URL(r.request().url()),p=u.pathname.slice(1)||'index.html';
  assert.equal(u.origin,origin);
  return r.fulfill({contentType:p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'text/html',body:files.get(p)||''});});
+ // The separate browser-result-share suite exercises actual PNG generation.
+ await c.addInitScript(()=>{HTMLCanvasElement.prototype.toBlob=function(cb){cb(null);};});
  const p=await c.newPage(),errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin);
@@ -43,7 +45,8 @@ try{
     for(const d of document.querySelectorAll(screen+' button,'+screen+' input,'+screen+' canvas,'+screen+' .result-panel,'+screen+' .home-panel,'+screen+' #result-title,'+screen+' #res-stat-mode')){
       if(!d.checkVisibility())continue;
       const b=d.getBoundingClientRect();
-      if(b.width<=0||b.height<=0||b.top < -1||b.bottom>height+1||b.left < -1||b.right>width+1||d.scrollWidth>d.clientWidth+2)errors.push([lang,mode,d.id||d.textContent.trim().slice(0,28),[b.x,b.y,b.width,b.height].map(Math.round),d.scrollWidth,d.clientWidth]);
+      const textClipped=(d.id==='result-title'||d.id==='res-stat-mode')&&d.scrollHeight>d.clientHeight+3;
+      if(textClipped||b.width<=0||b.height<=0||b.top < -1||b.bottom>height+1||b.left < -1||b.right>width+1||d.scrollWidth>d.clientWidth+2)errors.push([lang,mode,d.id||d.textContent.trim().slice(0,28),[b.x,b.y,b.width,b.height].map(Math.round),d.scrollWidth,d.clientWidth]);
     }
    };
    for(const l of a.locales)for(const mode of ['cpu','pvp','online']){
