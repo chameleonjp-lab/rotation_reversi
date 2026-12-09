@@ -1006,3 +1006,109 @@ html, body { overscroll-behavior: none; }
     font-size: clamp(15px, 2.55cqh, 26px);
   }
 }
+
+/* Use the actual visible height (including Safari's moving bars), rather
+   than showing the tight landscape controls on a roomy portrait phone. */
+@container rrHome (max-width: 495px) and (min-height: 535px) {
+  #screen-home .home-shell {
+    --rr-phone-target: clamp(36px, 7.45cqh, 56px);
+    --rr-phone-gap: clamp(6px, 1.18cqh, 10px);
+    gap: clamp(8px, 1.5cqh, 15px);
+  }
+  #screen-home .home-header { gap: 10px; padding-block: 1px; }
+  #screen-home .home-emblem-box {
+    width: clamp(38px, 7.5cqh, 54px);
+    height: clamp(38px, 7.5cqh, 54px);
+  }
+  #screen-home #home-title-main { font-size: clamp(21px, 6.1cqw, 31px); }
+  #screen-home :is(#home-btn-lang, #home-btn-sound, #home-btn-rules) {
+    min-height: clamp(38px, 7.1cqh, 52px);
+    padding: 4px 8px;
+    font-size: clamp(12px, 3.6cqw, 16px);
+  }
+  #screen-home #home-btn-sound { width: clamp(38px, 7.1cqh, 52px); }
+  #screen-home .home-toolbar > div { gap: 7px; }
+  #screen-home .home-panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px;
+    gap: var(--rr-phone-gap);
+  }
+  #screen-home .home-panel > * { grid-column: 1 / -1; }
+  #screen-home .home-panel > :is(.home-grid-choice, .home-mode-choice) { grid-column: span 1; }
+  #screen-home .home-panel > :is(.home-grid-choice, .home-mode-choice, .home-rotation-choice),
+  #screen-home :is(#home-cpu-settings, #home-bottom-options > div) { gap: 4px; }
+  #screen-home .home-panel .mech-well { gap: 4px; padding: 3px; }
+  #screen-home #home-cpu-settings > .mech-well { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #screen-home #home-cpu-settings > .mech-well > .grid { display: contents; }
+  #screen-home #home-cpu-settings :is(.home-seg-btn,#btn-proto-omega) { width: auto; min-width: 0; }
+  #screen-home .home-panel :is([id^="lbl-home-"], #home-size-rule-note) {
+    font-size: clamp(11px, 3.35cqw, 14px);
+    line-height: 1.15;
+    letter-spacing: .015em;
+    overflow-wrap: anywhere;
+  }
+  #screen-home .home-seg-btn {
+    min-height: var(--rr-phone-target);
+    padding: 3px 4px;
+    font-size: clamp(11px, 3.7cqw, 16px);
+    letter-spacing: 0;
+    line-height: 1.13;
+  }
+  #screen-home :is(#proto-status-tag, #proto-beta-status-tag, #proto-omega-tag) {
+    font-size: clamp(7px, 2.32cqw, 10px);
+    letter-spacing: 0;
+  }
+  #screen-home #home-bottom-options { gap: 7px; }
+  #screen-home .home-cta {
+    min-height: calc(var(--rr-phone-target) + 7px);
+    padding: 5px 6px;
+    line-height: 1.12;
+    font-size: clamp(14px, 4.3cqw, 19px);
+  }
+  #screen-home #home-online-settings:not(.hidden) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr);
+    gap: 5px;
+  }
+  #screen-home #home-online-settings > :is(#btn-online-resume,#btn-online-leave,#online-status-note) {
+    grid-column: 1 / -1;
+  }
+  #screen-home :is(#online-room-input,#btn-online-join,#btn-online-resume,#btn-online-leave) {
+    min-height: var(--rr-phone-target);
+  }
+  #screen-home #online-room-input { min-width: 0; font-size: 16px; padding-inline: 4px; letter-spacing: 0; }
+  #screen-home #btn-online-join { white-space: normal; padding-inline: 7px; overflow-wrap: anywhere; }
+}
+@container rrHome (max-width: 495px) and (min-height: 595px) {
+  #screen-home .home-panel > :is(.home-grid-choice, .home-mode-choice) { grid-column: 1 / -1; }
+}
+
+@container rrHome (max-width: 495px) and (min-height: 535px) {
+  #screen-home .home-shell {
+    --rr-phone-target: clamp(36px, 7.3cqh, 54px);
+    --rr-phone-gap: clamp(5px, 1.08cqh, 9px);
+    gap: clamp(7px, 1.28cqh, 13px);
+  }
+  #screen-home #home-bottom-options { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); }
+  #screen-home :is(#lbl-side-black,#lbl-side-white) {
+    font-size: clamp(10px, 3.5cqw, 14px);
+  }
+  #screen-home #home-cpu-settings > .mech-well:has(#btn-proto-omega:not(.hidden)) {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  #screen-home .mech-well:has(#btn-proto-omega:not(.hidden)) :is(#btn-diff-normal,#btn-diff-hard,#btn-diff-strongest) {
+    grid-column: span 4;
+  }
+  #screen-home .mech-well:has(#btn-proto-omega:not(.hidden)) :is(#btn-proto-alpha,#btn-proto-beta) {
+    grid-column: span 3;
+  }
+  #screen-home .mech-well:has(#btn-proto-omega:not(.hidden)) #btn-proto-omega { grid-column: span 6; }
+  #screen-home #home-cpu-settings :is(#btn-proto-alpha,#btn-proto-beta,#btn-proto-omega) {
+    font-size: clamp(10px, 3.27cqw, 14px);
+  }
+  #screen-home .mech-well:has(#btn-proto-omega:not(.hidden)) :is(#btn-proto-alpha,#btn-proto-beta) {
+    flex-wrap: wrap;
+    gap: 2px 3px;
+  }
+}
