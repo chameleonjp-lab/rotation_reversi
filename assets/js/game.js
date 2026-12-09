@@ -1,6 +1,6 @@
 import { createOnlineClient } from "./online-client.js";
 import { ONLINE_ENDPOINT } from "./online-config.js";
-import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, T } from "./i18n.js";
+import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, T } from "./i18n.js?v=share-20261210-2";
 
     (function () {
       "use strict";
@@ -4099,6 +4099,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       let shareResult = null;
 
       function clearResultShare() {
+        if (!resultShareButton || !resultShareDialog || !resultShareSave || !resultSharePost) return;
         if (shareResult?.imageUrl) URL.revokeObjectURL(shareResult.imageUrl);
         shareResult = null;
         if (resultShareDialog.open) resultShareDialog.close();
@@ -4109,7 +4110,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
       function prepareResultShare() {
         clearResultShare();
-        if (!state.gameOver || state.screen !== "result") return;
+        if (!resultShareButton || !resultShareDialog || !resultShareSave || !resultSharePost || !resultShareHint ||
+            !state.gameOver || state.screen !== "result") return;
         const value = (id) => document.getElementById(id).textContent.trim();
         const title = value("home-title-main");
         const outcome = value("result-title");
@@ -4221,7 +4223,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         resultShareHint.hidden = !result.imageUrl;
         if (!resultShareDialog.open) resultShareDialog.showModal();
       }
-      resultShareButton.addEventListener("click", () => { void shareFinishedMatch(); });
+      resultShareButton?.addEventListener("click", () => { void shareFinishedMatch(); });
 
       function updateGameUI() {
         const isUndoAvailable = canUndoCpuMove();
