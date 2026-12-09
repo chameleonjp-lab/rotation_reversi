@@ -9876,12 +9876,16 @@ self.onmessage = function (e) {
         return null;
       }
 
+      function setText(id, val) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+      }
+
       function applyTranslations() {
         const t = T();
         document.documentElement.lang = currentLang;
         document.title = t.pageTitle;
 
-        const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setText("home-title-main", t.titleMain);
         setText("home-title-sub", t.titleSub);
         setText("home-btn-rules", t.rulesBtn);
