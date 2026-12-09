@@ -1,6 +1,6 @@
 import { createOnlineClient } from "./online-client.js";
 import { ONLINE_ENDPOINT } from "./online-config.js";
-import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, getResultReplayText, T } from "./i18n.js?v=result-mobile-20261210-1";
+import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, getResultReplayText, T } from "./i18n.js?v=home-more-20261210-1";
 
     (function () {
       "use strict";
@@ -5970,6 +5970,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setText("btn-home-view-angled", t.viewAngled);
         setText("btn-home-view-top", t.viewTop);
         setText("btn-start-game", t.startGame);
+        setText("home-more-games", t.moreGames);
 
         setText("game-home-label", t.homeBtn);
         setText("view-angled", t.viewAngled);

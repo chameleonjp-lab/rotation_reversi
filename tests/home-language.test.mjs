@@ -31,3 +31,12 @@ test("the local manual setting wins; corrupt or unavailable storage does not", (
   assert.equal(bootstrap(["fr-FR"], "constructor"), "fr");
   assert.equal(bootstrap(["fr-FR"], "ja", true), "fr");
 });
+
+test("Home has a direct link to the Lab and translates it in every locale", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="home-more-games"[^>]+href="https:\/\/chameleonjp-lab\.github\.io\/chameleonjp_lab\/">その他のゲーム<\/a>/);
+  const labels = vm.runInNewContext(source + "\nLANG_ORDER.map(({code}) => I18N[code].moreGames);");
+  assert.equal(labels.length, 15);
+  assert.ok(labels.every(label => typeof label === "string" && label.trim()));
+  assert.equal(new Set(labels).size, 15);
+});
