@@ -146,16 +146,8 @@
               入室
             </button>
           </div>
-          <div class="flex items-stretch gap-1.5">
-            <button id="btn-online-random" type="button" class="mech-pill hover:bg-emerald-950/80 flex-1 min-w-0 px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between gap-2 transition">
-              <span id="lbl-online-random" class="text-slate-300 truncate">空きルーム</span>
-              <span id="online-random-code" class="font-mono font-bold text-emerald-300 shrink-0">空きなし</span>
-            </button>
-            <button id="btn-online-refresh" type="button" class="mech-pill hover:bg-emerald-950/80 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition shrink-0">
-              ↻ 更新
-            </button>
-          </div>
-          <div id="online-status-note" role="status" aria-live="polite" class="text-[11px] font-mono text-emerald-300/85 text-center min-h-[1rem] truncate"></div>
+          <button id="btn-online-leave" type="button" hidden class="mech-pill w-full py-2 rounded-lg text-xs font-semibold">退出</button>
+          <div id="online-status-note" role="status" aria-live="polite" class="text-[11px] font-mono text-emerald-300/85 text-center min-h-[1rem]"></div>
         </div>
 
         <!-- Row 5: Player Side & Camera View -->
@@ -238,6 +230,7 @@
         </div>
       </div>
 
+      <p id="online-game-status" hidden role="status" aria-live="polite" class="text-center text-xs text-orange-200"></p>
       <!-- Fixed-Height Score & Shift Telemetry Bar -->
       <div class="game-hud-panel mech-panel shrink-0 rounded-xl px-3.5 py-2 flex flex-col gap-1.5">
         <div class="h-7 flex flex-nowrap items-center justify-between gap-2 overflow-hidden">

@@ -1,0 +1,17 @@
+name: Rotation Reversi online checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  online-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check online client and server without connecting to Cloudflare
+        run: |
+          node --check assets/js/online-client.js
+          node --check assets/js/online-config.js
+          node --check worker/index.mjs
+          node --test tests/online-client.test.mjs tests/gateway.test.mjs tests/room.test.mjs tests/rules.test.mjs
