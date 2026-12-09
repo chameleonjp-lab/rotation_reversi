@@ -32,7 +32,7 @@ try{
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin);
  await p.waitForFunction(()=>!!window.desktopFixture);
- const layouts=[[1024,650],[1280,720],[1366,768],[1440,900],[1920,1080],[2560,1440],[1280,560],[402,700],[320,420],[667,305]];
+ const layouts=[[1024,650],[1280,720],[1366,768],[1440,900],[1536,864],[1920,1080],[2560,1440],[1280,560],[1280,480],[402,700],[320,420],[667,305]];
  const logs=[];
  for(const [width,height] of layouts){
   await p.setViewportSize({width,height});
@@ -40,7 +40,7 @@ try{
    const a=window.desktopFixture,errors=[],read=(s)=>document.querySelector(s);
    const size=(s)=>{const d=read(s),b=d.getBoundingClientRect();return [Math.round(b.width),Math.round(b.height),parseFloat(getComputedStyle(d).fontSize)];};
    const within=(screen,lang,mode)=>{
-    for(const d of document.querySelectorAll(screen+' button,'+screen+' input,'+screen+' canvas,'+screen+' .result-panel,'+screen+' .home-panel')){
+    for(const d of document.querySelectorAll(screen+' button,'+screen+' input,'+screen+' canvas,'+screen+' .result-panel,'+screen+' .home-panel,'+screen+' #result-title,'+screen+' #res-stat-mode')){
       if(!d.checkVisibility())continue;
       const b=d.getBoundingClientRect();
       if(b.width<=0||b.height<=0||b.top < -1||b.bottom>height+1||b.left < -1||b.right>width+1||d.scrollWidth>d.clientWidth+2)errors.push([lang,mode,d.id||d.textContent.trim().slice(0,28),[b.x,b.y,b.width,b.height].map(Math.round),d.scrollWidth,d.clientWidth]);

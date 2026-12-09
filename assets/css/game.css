@@ -963,7 +963,7 @@ html, body { overscroll-behavior: none; }
 @container rrResult (min-width: 900px) and (min-height: 420px) {
   #screen-result .result-shell {
     grid-template-columns: minmax(0, 1fr) clamp(21rem, 35cqw, 39rem);
-    max-width: 98rem;
+    max-width: 104rem;
     max-height: 100%;
     column-gap: clamp(14px, 3.4cqw, 58px);
     padding-inline: clamp(8px, 2.6cqw, 38px);
@@ -985,6 +985,9 @@ html, body { overscroll-behavior: none; }
   }
   #screen-result :is(#res-hdr-matrix, #res-hdr-moves, #res-hdr-shifts) {
     font-size: clamp(10px, 1.55cqh, 16px);
+  }
+  #screen-result .result-panel .grid-cols-3 {
+    grid-template-columns: minmax(0, 1.55fr) repeat(2, minmax(0, 1fr));
   }
   #screen-result :is(#final-black, #final-white) {
     font-size: clamp(31px, 8cqh, 80px);
