@@ -1,3 +1,5 @@
+import { createOnlineClient } from "./online-client.js";
+import { ONLINE_ENDPOINT } from "./online-config.js";
 import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, T } from "./i18n.js";
 
     (function () {
@@ -1584,9 +1586,6 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       const btnOnlineCreate = document.getElementById("btn-online-create");
       const elOnlineRoomInput = document.getElementById("online-room-input");
       const btnOnlineJoin = document.getElementById("btn-online-join");
-      const btnOnlineRandom = document.getElementById("btn-online-random");
-      const elOnlineRandomCode = document.getElementById("online-random-code");
-      const btnOnlineRefresh = document.getElementById("btn-online-refresh");
       const elOnlineStatusNote = document.getElementById("online-status-note");
       const modalOnlineColor = document.getElementById("modal-online-color");
       const btnCloseOnlineColor = document.getElementById("btn-close-online-color");
@@ -3685,13 +3684,10 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         return chooseEvoMove(cpuPlayer, humanPlayer, EVO_CFG_V10);
       }
 
-      function executeMove(r, c, isRemote = false) {
-        if (state.busy || state.gameOver) return;
+      function executeMove(r, c, settleRemote = null) {
+        if (state.busy || state.gameOver) return false;
         const flips = getFlips(state.board, r, c, state.turn);
-        if (flips.length === 0) return;
-        if (!isRemote && state.mode === "online" && state.online.active) {
-          broadcastOnline({ type: "move", roomId: state.online.roomId, r, c, sender: state.online.peerId });
-        }
+        if (flips.length === 0) return false;
 
         state.busy = true;
         const activeSession = state.sessionId;
@@ -3739,17 +3735,18 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
                   state.shiftCount++;
                   state.lastMove = { r: nr, c: nc };
                   state.anim = null;
-                  advanceTurn();
+                  if (settleRemote) settleRemote(); else advanceTurn();
                 }
               };
             } else {
               state.anim = null;
-              advanceTurn();
+              if (settleRemote) settleRemote(); else advanceTurn();
             }
           }
         };
 
         updateGameUI();
+        return true;
       }
 
       function triggerShiftFlash() {
@@ -3944,6 +3941,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         elResStatMoves.textContent = t.movesVal(state.moveCount);
         elResStatShifts.textContent = t.shiftsVal(state.shiftCount);
 
+        if (state.mode === "online" && remoteState?.status === "finished" && remoteState.endedReason !== "board") {
+          const winner = remoteState.winner;
+          elResultKicker.textContent = winner === BLACK ? t.resBlackWins : winner === WHITE ? t.resWhiteWins : t.matchEnded;
+          elResultTitle.textContent = winner === BLACK ? t.titleBlackWin : winner === WHITE ? t.titleWhiteWin : t.matchEnded;
+          elResultSubtitle.textContent = cloudMessage(remoteState.endedReason);
+          return;
+        }
         if (black > white) {
           if (state.mode === "cpu") {
             elResultKicker.textContent = state.playerColor === BLACK ? t.resVictory : t.resDefeat;
@@ -5581,7 +5585,6 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setText("online-wait-sub", t.onlineWaitSub);
         setText("btn-cancel-online-wait", t.onlineCancel);
         if (btnCloseOnlineColor) btnCloseOnlineColor.setAttribute("aria-label", t.closeBtn);
-        updateOnlineOpenRoomUI();
         if (state.online.waiting && btnCopyRoomId) {
           btnCopyRoomId.textContent = t.onlineRoomIdLine.replace("{id}", state.online.roomId);
         }
@@ -5646,6 +5649,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         if (gameViewGroup) gameViewGroup.setAttribute("aria-label", t.cameraView);
 
         syncHomeUI();
+        updateCloudLabels();
         if (state.board && state.board.length) {
           updateGameUI();
           if (state.gameOver) {
@@ -5721,7 +5725,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           btnStartGame.classList.toggle("hidden", isOnline);
         }
         if (btnOnlineResume) {
-          btnOnlineResume.classList.toggle("hidden", !(isOnline && state.online.active && !state.gameOver));
+          btnOnlineResume.classList.toggle("hidden", !(isOnline && remoteState && remoteState.status !== "waiting" && remoteState.status !== "closed"));
         }
         const sideGroup = document.getElementById("home-side-group");
         const bottomOpts = document.getElementById("home-bottom-options");
@@ -5862,7 +5866,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         AudioFX.playTap();
         spawnRippleFromElement(b, "rgba(16, 185, 129, 0.3)");
         syncHomeUI();
-        if (state.mode === "online") refreshOnlineRooms();
+        if (state.mode === "online") updateCloudLabels();
       }));
       homeRotBtns.forEach((b) => b.addEventListener("click", () => {
         state.rotationMode = b.dataset.homeRot;
@@ -5928,12 +5932,17 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         if (state.mode === "cpu" && state.turn === getCpuColor()) return;
         if (state.mode === "online" && state.online.active && state.turn !== state.online.myColor) return;
         const pos = getCellFromPointer(e);
-        if (pos) executeMove(pos.r, pos.c);
+        if (!pos) return;
+        if (state.mode === "online") {
+          if (getFlips(state.board, pos.r, pos.c, state.turn).length) cloud.move(pos.r, pos.c);
+        } else executeMove(pos.r, pos.c);
       });
 
       gameBtnHome.addEventListener("click", () => {
-        if (state.mode !== "online" || !state.online.active || state.gameOver) {
-          state.sessionId++;
+        state.sessionId++;
+        if (state.mode === "online") {
+          state.anim = null;
+          pendingSnapshot = null;
         }
         if (state.cpuTimer) { clearTimeout(state.cpuTimer); state.cpuTimer = null; }
         if (state.passTimer) { clearTimeout(state.passTimer); state.passTimer = null; }
@@ -5945,7 +5954,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       gameBtnReset.addEventListener("click", () => {
         AudioFX.playTap();
         if (state.mode === "online" && state.online.active) {
-          broadcastOnline({ type: "rematch", roomId: state.online.roomId, sender: state.online.peerId });
+          if (state.gameOver) requestOnlineRematch();
+          return;
         }
         startNewMatch();
       });
@@ -5978,7 +5988,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         AudioFX.playTap();
         spawnRippleFromElement(btnPlayAgain, "rgba(16, 185, 129, 0.42)");
         if (state.mode === "online" && state.online.active) {
-          broadcastOnline({ type: "rematch", roomId: state.online.roomId, sender: state.online.peerId });
+          if (state.gameOver) requestOnlineRematch();
+          return;
         }
         startNewMatch();
       });
@@ -6040,237 +6051,200 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         if (e.target === modalLang) { AudioFX.playTap(); closeLangModal(); }
       });
 
-      // ================================================================
-      // オンライン対戦ルーム管理（Liquid Reversi UI準拠・同一ブラウザ多タブ同期）
-      // ================================================================
-      let onlineChannel = null;
-      try {
-        if (typeof BroadcastChannel !== "undefined") {
-          onlineChannel = new BroadcastChannel("rotation_reversi_online_v1");
-        }
-      } catch (_) {
-        onlineChannel = null;
+      // Online matches use only the dedicated Cloudflare room. Its snapshots are authoritative.
+      let remoteState = null, pendingSnapshot = null, renderedMatch = null;
+      let linkState = "idle", networkAction = false, autoLaunch = false, copyState = "";
+      const onlineLeave = document.getElementById("btn-online-leave");
+      const gameStatus = document.getElementById("online-game-status");
+      const roomText = {
+        ja: ["対戦サービスは準備中です", "再接続しています…", "相手の再接続を待っています", "ルームは満員です", "コピーできません。IDを手入力してください", "退出", "相手の接続が切れました", "相手が退出しました", "ルームの利用期限が切れました", "このIDを別の端末の入室欄に入力してください", "相手の再戦リクエストを待っています"],
+        en: ["Online play is not ready", "Reconnecting…", "Waiting for your opponent to reconnect", "This room is full", "Could not copy. Enter the ID manually", "Leave", "Your opponent disconnected", "Your opponent left", "This room expired", "Enter this ID on the other device", "Waiting for your opponent to request a rematch"],
+        es: ["Juego en línea no disponible", "Reconectando…", "Esperando que vuelva tu rival", "La sala está llena", "No se pudo copiar. Introduce el ID", "Salir", "Tu rival se desconectó", "Tu rival salió", "La sala caducó", "Introduce este ID en el otro dispositivo", "Esperando la revancha"],
+        pt: ["Jogo online indisponível", "Reconectando…", "Aguardando o retorno do oponente", "A sala está cheia", "Não foi possível copiar. Digite o ID", "Sair", "O oponente desconectou", "O oponente saiu", "A sala expirou", "Digite este ID no outro dispositivo", "Aguardando a revanche"],
+        "zh-CN": ["在线对战暂不可用", "正在重新连接…", "等待对手重新连接", "房间已满", "无法复制，请手动输入房间号", "退出", "对手已断开", "对手已退出", "房间已过期", "在另一台设备输入此房间号", "等待对手申请再战"],
+        fr: ["Jeu en ligne indisponible", "Reconnexion…", "En attente du retour de votre adversaire", "Le salon est complet", "Copie impossible. Saisissez l’ID", "Quitter", "L’adversaire a été déconnecté", "L’adversaire a quitté", "Le salon a expiré", "Saisissez cet ID sur l’autre appareil", "En attente de la revanche"],
+        de: ["Onlinespiel nicht verfügbar", "Verbindung wird wiederhergestellt…", "Warte auf deinen Gegner", "Der Raum ist voll", "Kopieren fehlgeschlagen. Gib die ID ein", "Verlassen", "Der Gegner wurde getrennt", "Der Gegner ist gegangen", "Der Raum ist abgelaufen", "Gib diese ID am anderen Gerät ein", "Warte auf ein Rückspiel"],
+        ko: ["온라인 대전 준비 중", "다시 연결하는 중…", "상대의 재접속을 기다리는 중", "방이 가득 찼습니다", "복사할 수 없습니다. ID를 입력하세요", "나가기", "상대와 연결이 끊겼습니다", "상대가 나갔습니다", "방이 만료되었습니다", "다른 기기에 이 ID를 입력하세요", "상대의 재대결 요청을 기다리는 중"],
+        ru: ["Онлайн-игра недоступна", "Повторное подключение…", "Ожидание соперника", "Комната заполнена", "Не удалось скопировать. Введите ID", "Выйти", "Соперник отключился", "Соперник вышел", "Время комнаты истекло", "Введите этот ID на другом устройстве", "Ожидание реванша"],
+        it: ["Gioco online non disponibile", "Riconnessione…", "In attesa dell’avversario", "La stanza è piena", "Impossibile copiare. Inserisci l’ID", "Esci", "L’avversario si è disconnesso", "L’avversario è uscito", "La stanza è scaduta", "Inserisci l’ID sull’altro dispositivo", "In attesa della rivincita"],
+        "zh-TW": ["線上對戰暫不可用", "正在重新連線…", "等待對手重新連線", "房間已滿", "無法複製，請手動輸入房號", "離開", "對手已斷線", "對手已離開", "房間已過期", "在另一部裝置輸入此房號", "等待對手申請再戰"],
+        id: ["Permainan online belum tersedia", "Menghubungkan kembali…", "Menunggu lawan kembali", "Ruang sudah penuh", "Gagal menyalin. Masukkan ID", "Keluar", "Lawan terputus", "Lawan keluar", "Ruang kedaluwarsa", "Masukkan ID ini di perangkat lain", "Menunggu pertandingan ulang"],
+        tr: ["Çevrimiçi oyun kullanılamıyor", "Yeniden bağlanılıyor…", "Rakibin dönmesi bekleniyor", "Oda dolu", "Kopyalanamadı. Kimliği yazın", "Çık", "Rakibin bağlantısı kesildi", "Rakip ayrıldı", "Odanın süresi doldu", "Bu kimliği diğer cihazda girin", "Rövanş isteği bekleniyor"],
+        vi: ["Chưa thể chơi trực tuyến", "Đang kết nối lại…", "Đang chờ đối thủ kết nối lại", "Phòng đã đầy", "Không thể sao chép. Hãy nhập ID", "Rời phòng", "Đối thủ đã mất kết nối", "Đối thủ đã rời phòng", "Phòng đã hết hạn", "Nhập ID này trên thiết bị kia", "Đang chờ yêu cầu tái đấu"],
+        th: ["ยังไม่พร้อมเล่นออนไลน์", "กำลังเชื่อมต่อใหม่…", "กำลังรอคู่แข่งเชื่อมต่อใหม่", "ห้องเต็ม", "คัดลอกไม่ได้ โปรดกรอก ID", "ออก", "คู่แข่งขาดการเชื่อมต่อ", "คู่แข่งออกจากห้อง", "ห้องหมดอายุ", "กรอก ID นี้ในอีกอุปกรณ์", "กำลังรอการขอแข่งใหม่"],
+      };
+      const messages = { unavailable:0, reconnecting:1, offline:1, peer_missing:2, room_full:3, copy_failed:4,
+        leave:5, disconnect:6, left:7, expired:8, invite:9, rematch_wait:10 };
+      function cloudMessage(code) {
+        if (Object.hasOwn(messages, code)) return (roomText[currentLang] || roomText.en)[messages[code]];
+        if (code === "connecting") return T().connecting;
+        if (code === "online_unavailable") return cloudMessage("unavailable");
+        if (["idle","connected",""].includes(code)) return "";
+        return T().roomUnavailable;
       }
-
-      function broadcastOnline(msg) {
-        if (!onlineChannel) return;
+      function htmlShow(el, show) {
+        el.classList.toggle("hidden", !show);
+        el.hidden = !show;
+      }
+      function modalShow(el, on) {
+        el.classList.toggle("hidden", !on);
+        el.classList.toggle("flex", on);
+      }
+      function updateCloudLabels() {
+        const t = T();
+        let note = cloudMessage(cloud.configured ? linkState : "unavailable");
+        if (remoteState?.status === "active" && !remoteState.opponentConnected && !note) note = cloudMessage("peer_missing");
+        if (remoteState?.status === "finished" && remoteState.rematchRequested && !note) note = cloudMessage("rematch_wait");
+        elOnlineStatusNote.textContent = note;
+        gameStatus.textContent = note;
+        gameStatus.hidden = state.mode !== "online" || !note;
+        onlineLeave.textContent = cloudMessage("leave");
+        htmlShow(onlineLeave, !!remoteState && remoteState.status !== "closed");
+        btnOnlineCreate.disabled = btnOnlineJoin.disabled = !cloud.configured || networkAction ||
+          !!remoteState && remoteState.status !== "closed";
+        gameBtnReset.disabled = state.mode === "online" && (!state.gameOver || !cloud.connected);
+        btnPlayAgain.disabled = state.mode === "online" && (!cloud.connected || !!remoteState?.rematchRequested ||
+          remoteState?.endedReason !== "board" || !remoteState?.opponentConnected);
+        if (remoteState?.status === "waiting") {
+          btnCopyRoomId.textContent = t.onlineRoomIdLine.replace("{id}", remoteState.roomId);
+          elOnlineWaitHint.textContent = copyState === "copied" ? t.onlineCopied :
+            copyState ? cloudMessage(copyState) : cloudMessage("invite");
+        }
+      }
+      function applyCloudBoard(s, open = false) {
+        state.sessionId++;
+        state.anim = null; pendingSnapshot = null;
+        renderedMatch = s.matchId;
+        state.boardSize = s.boardSize;
+        state.rotationMode = s.rotationMode;
+        state.online.myColor = s.youColor;
+        state.online.active = s.status === "active" || s.status === "finished";
+        state.gameOver = s.status !== "active";
+        state.turn = s.turn || BLACK;
+        state.board = cloneBoard(s.board);
+        state.moveCount = s.moveCount;
+        state.shiftCount = s.shiftCount;
+        state.lastMove = s.lastMove ? {r:s.lastMove.r,c:s.lastMove.c} : null;
+        state.busy = false; state.hoverCell = null; state.justUnlockedKey = "";
+        buildBoardGeometry(s.boardSize);
+        elPassOverlay.classList.add("hidden");
+        elResultWaitBar.classList.toggle("hidden", !state.gameOver);
+        if (s.status === "finished") {
+          const {black,white} = countDiscs(state.board), t = T();
+          elResultWaitTitle.textContent = s.endedReason && s.endedReason !== "board" ?
+            cloudMessage(s.endedReason) : black > white ? t.waitTitleBlack(black,white) :
+            white > black ? t.waitTitleWhite(black,white) : t.waitTitleDraw(black,white);
+          populateResultData();
+          if (state.screen === "result") renderResultSnapshot();
+        }
+        if (open) {
+          state.tilt = state.targetTilt = state.viewMode === "angled" ? 1 : 0;
+          setScreen("game"); syncViewButtons();
+        }
+        updateGameUI(); syncHomeUI(); updateCloudLabels();
+      }
+      function receiveCloudState(s) {
+        const prior = remoteState;
+        remoteState = s;
+        state.online.roomId = s.roomId;
+        state.online.waiting = s.status === "waiting";
+        state.online.active = s.status === "active" || s.status === "finished";
+        const inMatch = state.mode === "online" && state.screen !== "home";
+        modalShow(modalOnlineWait, s.status === "waiting" && state.mode === "online");
+        if (s.status === "closed") {
+          if (inMatch) setScreen("home");
+          renderedMatch = null; pendingSnapshot = null; autoLaunch = false;
+          linkState = s.endedReason || "expired";
+        } else if (s.status !== "waiting" && (inMatch || (autoLaunch && state.mode === "online"))) {
+          const open = state.screen === "home" || (state.screen === "result" && s.status === "active" && renderedMatch !== s.matchId);
+          autoLaunch = false;
+          if (state.anim && renderedMatch === s.matchId && prior?.moveCount <= s.moveCount && s.opponentConnected) {
+            pendingSnapshot = s;
+          } else if (!open && state.screen === "game" && renderedMatch === s.matchId &&
+              prior?.moveCount + 1 === s.moveCount && state.moveCount === prior.moveCount &&
+              s.lastMove && Number.isInteger(s.lastMove.placedR) && Number.isInteger(s.lastMove.placedC) &&
+              s.lastMove.placedR >= 0 && s.lastMove.placedR < s.boardSize && s.lastMove.placedC >= 0 &&
+              s.lastMove.placedC < s.boardSize && executeMove(s.lastMove.placedR, s.lastMove.placedC,
+                () => applyCloudBoard(pendingSnapshot || s))) {
+            pendingSnapshot = s;
+          } else {
+            applyCloudBoard(s, open);
+          }
+        }
+        syncHomeUI(); updateCloudLabels();
+      }
+      let onlineStorage;
+      try { onlineStorage = sessionStorage; } catch { /* Saved seats are optional. */ }
+      const cloud = createOnlineClient({
+        endpoint: ONLINE_ENDPOINT, storage: onlineStorage,
+        onState: receiveCloudState,
+        onStatus(code) {
+          linkState = code;
+          if (["invalid_token","expired","room_not_found","seat_replaced","unauthorized","auth_required"].includes(code) && !cloud.state) {
+            remoteState = null;
+            modalShow(modalOnlineWait, false);
+            if (state.mode === "online" && state.screen !== "home") setScreen("home");
+            state.online.active = state.online.waiting = false;
+            syncHomeUI();
+          }
+          updateCloudLabels();
+        },
+      });
+      function requestOnlineRematch() {
+        if (cloud.rematch()) { linkState = "rematch_wait"; updateCloudLabels(); }
+      }
+      async function enterRoom(action) {
+        if (networkAction) return;
+        networkAction = autoLaunch = true; copyState = "";
+        updateCloudLabels();
+        try { await action(); }
+        catch (error) { autoLaunch = false; linkState = error.message || "unavailable"; }
+        finally { networkAction = false; updateCloudLabels(); }
+      }
+      function leaveRoom() {
+        remoteState = renderedMatch = pendingSnapshot = null;
+        autoLaunch = false; copyState = "";
+        state.online.active = state.online.waiting = false;
+        cloud.leave(); linkState = "idle";
+        modalShow(modalOnlineWait, false);
+        if (state.mode === "online" && state.screen !== "home") setScreen("home");
+        syncHomeUI(); updateCloudLabels();
+      }
+      btnOnlineCreate.addEventListener("click", () => { if (!btnOnlineCreate.disabled) modalShow(modalOnlineColor, true); });
+      btnCloseOnlineColor.addEventListener("click", () => modalShow(modalOnlineColor, false));
+      modalOnlineColor.addEventListener("click", e => { if (e.target === modalOnlineColor) modalShow(modalOnlineColor, false); });
+      function createRoom(color) {
+        modalShow(modalOnlineColor, false);
+        return enterRoom(() => cloud.create({boardSize:state.boardSize,rotationMode:state.rotationMode,color}));
+      }
+      btnPickOnlineBlack.addEventListener("click", () => createRoom(BLACK));
+      btnPickOnlineWhite.addEventListener("click", () => createRoom(WHITE));
+      btnCopyRoomId.addEventListener("click", async () => {
+        const waiting = remoteState;
         try {
-          onlineChannel.postMessage(msg);
-        } catch (_) {}
-      }
-
-      function setOnlineStatus(text) {
-        if (elOnlineStatusNote) elOnlineStatusNote.textContent = text || "";
-      }
-
-      function updateOnlineOpenRoomUI() {
-        if (!elOnlineRandomCode) return;
-        const t = T();
-        const first = state.online.openRooms[0];
-        if (first) {
-          elOnlineRandomCode.textContent = first.roomId;
-          elOnlineRandomCode.className = "font-mono font-bold text-emerald-300 shrink-0";
-        } else {
-          elOnlineRandomCode.textContent = t.noRooms;
-          elOnlineRandomCode.className = "font-mono font-semibold text-slate-400 shrink-0";
+          if (!waiting?.roomId || !navigator.clipboard) throw new Error("copy_failed");
+          await navigator.clipboard.writeText(waiting.roomId);
+          if (remoteState !== waiting) return;
+          copyState = "copied";
+        } catch {
+          if (remoteState !== waiting) return;
+          copyState = "copy_failed";
         }
-      }
-
-      function refreshOnlineRooms() {
-        state.online.openRooms = [];
-        updateOnlineOpenRoomUI();
-        setOnlineStatus("");
-        broadcastOnline({ type: "discover_rooms", sender: state.online.peerId });
-      }
-
-      function openOnlineColorModal() {
-        AudioFX.playTap();
-        modalOnlineColor.classList.remove("hidden");
-        modalOnlineColor.classList.add("flex");
-      }
-
-      function closeOnlineColorModal() {
-        modalOnlineColor.classList.add("hidden");
-        modalOnlineColor.classList.remove("flex");
-      }
-
-      function openOnlineWaitModal(roomId) {
-        const t = T();
-        state.online.waiting = true;
-        state.online.roomId = roomId;
-        state.online.isHost = true;
-        btnCopyRoomId.textContent = t.onlineRoomIdLine.replace("{id}", roomId);
-        elOnlineWaitHint.textContent = t.onlineMultiTabHint;
-        modalOnlineWait.classList.remove("hidden");
-        modalOnlineWait.classList.add("flex");
-        broadcastOnline({
-          type: "room_open",
-          roomId,
-          boardSize: state.boardSize,
-          rotationMode: state.rotationMode,
-          hostColor: state.online.myColor,
-          sender: state.online.peerId,
-        });
-      }
-
-      function cancelOnlineWait() {
-        if (state.online.waiting && state.online.roomId) {
-          broadcastOnline({ type: "room_closed", roomId: state.online.roomId, sender: state.online.peerId });
-        }
-        state.online.waiting = false;
-        modalOnlineWait.classList.add("hidden");
-        modalOnlineWait.classList.remove("flex");
-      }
-
-      function hostOnlineRoom(color) {
-        closeOnlineColorModal();
-        state.online.myColor = color;
-        const roomId = String(Math.floor(1000 + Math.random() * 9000));
-        openOnlineWaitModal(roomId);
-      }
-
-      function tryJoinOnlineRoom(rawId) {
-        const t = T();
-        const code = String(rawId || "").replace(/\D/g, "").slice(0, 4);
-        if (code.length !== 4) {
-          setOnlineStatus(t.roomUnavailable);
-          AudioFX.playLocked();
-          return;
-        }
-        setOnlineStatus(t.connecting);
-        state.online.roomId = code;
-        state.online.isHost = false;
-        broadcastOnline({ type: "join_request", roomId: code, sender: state.online.peerId });
-        setTimeout(() => {
-          if (state.screen === "home" && !state.online.active && elOnlineStatusNote.textContent === t.connecting) {
-            setOnlineStatus(t.roomUnavailable);
-          }
-        }, 900);
-      }
-
-      if (onlineChannel) {
-        onlineChannel.onmessage = (ev) => {
-          const msg = ev.data;
-          if (!msg || msg.sender === state.online.peerId) return;
-          if (msg.type === "discover_rooms") {
-            if (state.online.waiting && state.online.roomId) {
-              broadcastOnline({
-                type: "room_open",
-                roomId: state.online.roomId,
-                boardSize: state.boardSize,
-                rotationMode: state.rotationMode,
-                hostColor: state.online.myColor,
-                sender: state.online.peerId,
-              });
-            }
-          } else if (msg.type === "room_open") {
-            if (!state.online.openRooms.some((r) => r.roomId === msg.roomId)) {
-              state.online.openRooms.push({
-                roomId: msg.roomId,
-                boardSize: msg.boardSize,
-                rotationMode: msg.rotationMode,
-                hostColor: msg.hostColor,
-              });
-              updateOnlineOpenRoomUI();
-            }
-          } else if (msg.type === "room_closed") {
-            state.online.openRooms = state.online.openRooms.filter((r) => r.roomId !== msg.roomId);
-            updateOnlineOpenRoomUI();
-          } else if (msg.type === "join_request") {
-            if (state.online.waiting && state.online.roomId === msg.roomId) {
-              state.online.waiting = false;
-              state.online.active = true;
-              modalOnlineWait.classList.add("hidden");
-              modalOnlineWait.classList.remove("flex");
-              broadcastOnline({
-                type: "match_start",
-                roomId: msg.roomId,
-                boardSize: state.boardSize,
-                rotationMode: state.rotationMode,
-                hostColor: state.online.myColor,
-                sender: state.online.peerId,
-              });
-              state.mode = "online";
-              startNewMatch();
-            }
-          } else if (msg.type === "match_start") {
-            if (state.online.roomId === msg.roomId && !state.online.isHost) {
-              state.boardSize = msg.boardSize;
-              state.rotationMode = msg.rotationMode;
-              state.online.myColor = msg.hostColor === BLACK ? WHITE : BLACK;
-              state.online.active = true;
-              state.mode = "online";
-              setOnlineStatus("");
-              syncHomeUI();
-              startNewMatch();
-            }
-          } else if (msg.type === "move") {
-            if (state.mode === "online" && state.online.active && state.online.roomId === msg.roomId) {
-              executeMove(msg.r, msg.c, true);
-            }
-          } else if (msg.type === "rematch") {
-            if (state.mode === "online" && state.online.active && state.online.roomId === msg.roomId) {
-              startNewMatch();
-            }
-          }
-        };
-      }
-
-      btnOnlineCreate.addEventListener("click", () => {
-        AudioFX.playTap();
-        spawnRippleFromElement(btnOnlineCreate, "rgba(16, 185, 129, 0.36)");
-        openOnlineColorModal();
+        updateCloudLabels();
       });
-      btnCloseOnlineColor.addEventListener("click", closeOnlineColorModal);
-      modalOnlineColor.addEventListener("click", (e) => {
-        if (e.target === modalOnlineColor) { AudioFX.playTap(); closeOnlineColorModal(); }
-      });
-      btnPickOnlineBlack.addEventListener("click", () => {
-        AudioFX.playTap();
-        hostOnlineRoom(BLACK);
-      });
-      btnPickOnlineWhite.addEventListener("click", () => {
-        AudioFX.playTap();
-        hostOnlineRoom(WHITE);
-      });
-      btnCopyRoomId.addEventListener("click", () => {
-        AudioFX.playTap();
-        if (navigator.clipboard && state.online.roomId) {
-          navigator.clipboard.writeText(state.online.roomId).catch(() => {});
-        }
-        elOnlineWaitHint.textContent = T().onlineCopied;
-      });
-      btnCancelOnlineWait.addEventListener("click", () => {
-        AudioFX.playTap();
-        cancelOnlineWait();
-      });
+      btnCancelOnlineWait.addEventListener("click", leaveRoom);
+      onlineLeave.addEventListener("click", leaveRoom);
       elOnlineRoomInput.addEventListener("input", () => {
         elOnlineRoomInput.value = elOnlineRoomInput.value.replace(/\D/g, "").slice(0, 4);
       });
-      btnOnlineJoin.addEventListener("click", () => {
-        AudioFX.playTap();
-        tryJoinOnlineRoom(elOnlineRoomInput.value);
-      });
-      btnOnlineRandom.addEventListener("click", () => {
-        AudioFX.playTap();
-        const first = state.online.openRooms[0];
-        if (first) {
-          elOnlineRoomInput.value = first.roomId;
-          tryJoinOnlineRoom(first.roomId);
-        } else {
-          setOnlineStatus(T().noRooms);
-        }
-      });
-      btnOnlineRefresh.addEventListener("click", () => {
-        AudioFX.playTap();
-        refreshOnlineRooms();
-      });
+      btnOnlineJoin.addEventListener("click", () => enterRoom(() => cloud.join(elOnlineRoomInput.value)));
       btnOnlineResume.addEventListener("click", () => {
-        if (state.online.active && !state.gameOver) {
-          AudioFX.playTap();
-          setScreen("game");
-          updateGameUI();
-        }
+        if (remoteState?.status === "active" || remoteState?.status === "finished") applyCloudBoard(remoteState, true);
+        else cloud.reconnect();
+      });
+      window.addEventListener("online", () => cloud.reconnect());
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") cloud.reconnect();
       });
 
       window.addEventListener("resize", resizeCanvas);
@@ -6287,6 +6261,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         applyTranslations();
         syncSoundUI();
         setScreen("home");
+        updateCloudLabels();
+        if (cloud.restore()) { state.mode = "online"; syncHomeUI(); updateCloudLabels(); }
         if (rafId) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(tick);
       });
