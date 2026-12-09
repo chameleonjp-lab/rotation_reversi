@@ -395,11 +395,17 @@
         <h3 id="rules-modal-title" class="text-base font-bold text-white tracking-wide">回転リバーシ（Rotation Reversi）ルール</h3>
         <button id="btn-close-rules" type="button" class="text-slate-400 hover:text-white text-xl leading-none px-2 py-1" aria-label="閉じる">&times;</button>
       </div>
-      <div class="text-xs sm:text-sm text-slate-300 space-y-3 leading-relaxed">
-        <p><strong id="rules-p1-title" class="text-white">1. 基本ルール</strong><br /><span id="rules-p1-body">黒が先手。空きマスに置き、自分の駒で縦・横・斜めに挟んだ相手の駒を裏返します。挟める場所がなければ自動でパス（回転なし）。両者とも置けなくなったら、駒が多い方の勝ち。同数は引き分けです。</span></p>
-        <p><strong id="rules-p2-title" class="text-orange-400">2. 盤面の回転</strong><br /><span id="rules-p2-body">着手・反転のあと、各リングの駒が1マスずつ動きます。6×6は全方向で3手目から。8×8・10×10は右・左が2手目から、交互が1手目から。交互は右回転で始まり、着手ごとに方向が変わります。</span></p>
-        <p><strong id="rules-p3-title" class="text-emerald-300">3. CPU戦と「待った」</strong><br /><span id="rules-p3-body">初期設定は6×6・CPU戦・普通（入門向け）。対局中に手のアイコンで自分の直前の着手と、その後のCPUの着手や回転を戻せます。成功回数は結果に表示。2人対戦・オンラインでは使えません。</span></p>
-        <p><strong id="rules-p4-title" class="text-emerald-300">4. オンライン対戦</strong><br /><span id="rules-p4-body">作成者が自分の色・盤面・回転を選び、相手が4桁のIDで入室すると反対の色になります。対局中に切断すると再接続の猶予は20秒。相手だけが接続中のまま期限を迎えるとその相手の勝ちです。</span></p>
+      <div id="rules-pages" class="text-xs sm:text-sm text-slate-300 leading-relaxed" aria-live="polite">
+        <p id="rules-page-1" class="rules-page is-current"><strong id="rules-p1-title" class="text-white">1. 基本ルール</strong><br /><span id="rules-p1-body">黒が先手。空きマスに置き、自分の駒で縦・横・斜めに挟んだ相手の駒を裏返します。挟める場所がなければ自動でパス（回転なし）。両者とも置けなくなったら、駒が多い方の勝ち。同数は引き分けです。</span></p>
+        <p id="rules-page-2" class="rules-page"><strong id="rules-p2-title" class="text-orange-400">2. 盤面の回転</strong><br /><span id="rules-p2-body">着手・反転のあと、各リングの駒が1マスずつ動きます。6×6は全方向で3手目から。8×8・10×10は右・左が2手目から、交互が1手目から。交互は右回転で始まり、着手ごとに方向が変わります。</span></p>
+        <p id="rules-page-3" class="rules-page"><strong id="rules-p3-title" class="text-emerald-300">3. CPU戦と「待った」</strong><br /><span id="rules-p3-body">初期設定は6×6・CPU戦・普通（入門向け）。対局中に手のアイコンで自分の直前の着手と、その後のCPUの着手や回転を戻せます。成功回数は結果に表示。2人対戦・オンラインでは使えません。</span></p>
+        <p id="rules-page-4" class="rules-page"><strong id="rules-p4-title" class="text-emerald-300">4. オンライン対戦</strong><br /><span id="rules-p4-body">作成者が自分の色・盤面・回転を選び、相手が4桁のIDで入室すると反対の色になります。対局中に切断すると再接続の猶予は20秒。相手だけが接続中のまま期限を迎えるとその相手の勝ちです。</span></p>
+      </div>
+      <div id="rules-page-nav" role="group" aria-labelledby="rules-modal-title">
+        <button type="button" class="rules-page-btn" data-rules-page="1" aria-labelledby="rules-p1-title" aria-controls="rules-page-1" aria-pressed="true">1</button>
+        <button type="button" class="rules-page-btn" data-rules-page="2" aria-labelledby="rules-p2-title" aria-controls="rules-page-2" aria-pressed="false">2</button>
+        <button type="button" class="rules-page-btn" data-rules-page="3" aria-labelledby="rules-p3-title" aria-controls="rules-page-3" aria-pressed="false">3</button>
+        <button type="button" class="rules-page-btn" data-rules-page="4" aria-labelledby="rules-p4-title" aria-controls="rules-page-4" aria-pressed="false">4</button>
       </div>
       <button id="btn-rules-ok" type="button" class="w-full py-2.5 rounded-lg text-xs sm:text-sm font-black tracking-wider text-white btn-mech-cta">
         閉じる

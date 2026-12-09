@@ -5747,7 +5747,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           const btn = document.createElement("button");
           btn.type = "button";
           btn.textContent = item.name;
-          btn.className = "lang-grid-btn py-2 px-1.5 rounded-lg text-[11px] font-semibold text-slate-200 truncate" + (item.code === currentLang ? " lang-active" : "");
+          btn.className = "lang-grid-btn py-2 px-1.5 rounded-lg text-[11px] font-semibold text-slate-200" + (item.code === currentLang ? " lang-active" : "");
           btn.addEventListener("click", () => {
             saveLang(item.code);
             AudioFX.playTap();
@@ -6146,7 +6146,24 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       homeBtnSound.addEventListener("click", toggleSound);
       btnSound.addEventListener("click", toggleSound);
 
+      const rulesPages = document.getElementById("rules-pages");
+      const rulesPageButtons = [...document.querySelectorAll("[data-rules-page]")];
+      function setRulesPage(number) {
+        for (const button of rulesPageButtons) {
+          const selected = button.dataset.rulesPage === number;
+          button.setAttribute("aria-pressed", String(selected));
+          document.getElementById(button.getAttribute("aria-controls")).classList.toggle("is-current", selected);
+        }
+        rulesPages.scrollTop = 0;
+      }
+      for (const button of rulesPageButtons) {
+        button.addEventListener("click", () => {
+          AudioFX.playTap();
+          setRulesPage(button.dataset.rulesPage);
+        });
+      }
       const openRules = () => {
+        setRulesPage("1");
         AudioFX.playTap();
         modalRules.classList.remove("hidden");
         modalRules.classList.add("flex");
