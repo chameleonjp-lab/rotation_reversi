@@ -77,7 +77,7 @@ try{
     assert.equal(rules,null,JSON.stringify(rules));
     await page.locator('#btn-rules-ok').click();
     await page.locator('#btn-open-result').click();await page.waitForTimeout(60);
-    const result=await allVisible('result',['#result-snapshot-canvas','.result-panel','#result-title','#res-stat-size','#res-undo-stat','#btn-play-again','#btn-inspect-board','#btn-result-home'],width,height);
+    const result=await allVisible('result',['#result-snapshot-canvas','.result-panel','#result-title','#res-stat-size','#res-stat-mode','#res-undo-stat','#btn-play-again','#btn-inspect-board','#btn-result-home'],width,height);
     assert.equal(result,null,JSON.stringify(result));
     if(process.env.DISPLAY_SCREENSHOTS&&language==='de')await page.screenshot({path:`compact-${width}x${height}.png`});
     await page.locator('#btn-inspect-board').click();

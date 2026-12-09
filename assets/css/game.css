@@ -450,11 +450,12 @@
       aspect-ratio: 1;
     }
     #screen-result .result-panel { min-width: 0; }
-    #screen-result #res-stat-size {
+    #screen-result :is(#res-stat-size, #res-stat-mode) {
       white-space: normal;
       overflow-wrap: anywhere;
       text-overflow: clip;
     }
+    #res-stat-mode { hyphens: auto; }
     #screen-result .result-panel button { min-height: 32px; }
     @container (min-width: 755px) {
       #screen-game .game-shell { max-width: 64rem; }

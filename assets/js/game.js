@@ -4035,9 +4035,10 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const unlockMsg = state.justUnlockedKey ? t[state.justUnlockedKey] : "";
         elResultUnlockNote.textContent = unlockMsg;
         elResultUnlockNote.classList.toggle("hidden", !unlockMsg);
-        elResStatSize.textContent = state.mode === "cpu"
-          ? `${BOARD_SIZE}×${BOARD_SIZE}·${rotShort}·${diffNames[state.difficulty]}`
-          : `${BOARD_SIZE}×${BOARD_SIZE}·${rotShort}·2P`;
+        const resultMode = state.mode === "cpu" ? diffNames[state.difficulty]
+          : state.mode === "online" ? t.modeOnline : t.pvp;
+        elResStatSize.textContent = `${BOARD_SIZE}×${BOARD_SIZE} · ${rotShort}`;
+        document.getElementById("res-stat-mode").textContent = resultMode;
         elResStatMoves.textContent = t.movesVal(state.moveCount);
         elResStatShifts.textContent = t.shiftsVal(state.shiftCount);
 
