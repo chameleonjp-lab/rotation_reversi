@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const origin='https://rotation-share.test';
-const tags=['#回転リバーシ','#Rotation Reversi'];
+const tags=['#回転リバーシ','#RotationReversi'];
 const assertTags=text=>{
   const lines=text.split('\n');
   const captionLines=lines.at(-1).startsWith('https://')?lines.slice(0,-1):lines;
