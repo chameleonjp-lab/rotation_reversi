@@ -1,0 +1,63 @@
+name: Rotation Reversi Pages
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validate the static game
+        run: |
+          set -eu
+          for f in index.html assets/css/game.css assets/css/utilities.css assets/js/game.js assets/js/i18n.js assets/workers/cpu.js; do
+            test -s "$f"
+          done
+          node --check assets/js/game.js
+          node --check assets/js/i18n.js
+          node --check assets/workers/cpu.js
+          grep -Fq './assets/js/game.js' index.html
+          grep -Fq './assets/css/game.css' index.html
+          grep -Fq './assets/css/utilities.css' index.html
+          grep -Fq '../workers/cpu.js' assets/js/game.js
+          ! grep -Fq 'cdn.tailwindcss.com' index.html
+  package:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Prepare only public game files
+        run: |
+          mkdir -p _public/assets
+          cp index.html .nojekyll _public/
+          cp -R assets/css assets/js assets/workers _public/assets/
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: _public
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: rotation-reversi-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
