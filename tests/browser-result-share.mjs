@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const origin='https://rotation-share.test';
+const tags=['#回転リバーシ','#RotationReversi'];
+const assertTags=text=>{
+  const lines=text.split('\n');
+  const captionLines=lines.at(-1).startsWith('https://')?lines.slice(0,-1):lines;
+  assert.deepEqual(captionLines.slice(-2),tags);
+  for(const tag of tags)assert.equal(lines.filter(line=>line===tag).length,1);
+};
 const paths=['index.html','assets/css/game.css','assets/css/utilities.css','assets/js/game.js','assets/js/i18n.js','assets/js/online-client.js','assets/js/online-config.js','assets/workers/cpu.js'];
 const files=new Map(await Promise.all(paths.map(async f=>[f,await readFile(f,'utf8')])));
 files.set('assets/js/game.js',files.get('assets/js/game.js').replace('    })();',`
@@ -64,6 +71,7 @@ try{
  assert.equal(native.name,'rotation-reversi-result.png');
  assert.equal(native.type,'image/png'); assert.deepEqual(native.bytes,[137,80,78,71,13,10,26,10]);
  assert.equal(native.w,720); assert.ok(native.h>=980);
+ assertTags(native.text);
  assert.match(native.text,/回転リバーシ/); assert.match(native.text,/24 \/ .*12/);
  assert.match(native.text,/https:\/\/chameleonjp-lab.github.io\/rotation_reversi\/$/);
  assert.equal(await dlg.isVisible(),false);
@@ -81,6 +89,7 @@ try{
  const intent=new URL(await post.getAttribute('href'));
  assert.equal(intent.origin,'https://x.com');assert.equal(intent.pathname,'/intent/tweet');
  assert.equal(intent.searchParams.get('url'),'https://chameleonjp-lab.github.io/rotation_reversi/');
+ assertTags(intent.searchParams.get('text'));
  assert.match(intent.searchParams.get('text'),/24 \/ .*12/);
  assert.equal(await post.getAttribute('target'),'_blank');
  await p.locator('#result-share-close').click();
@@ -120,6 +129,7 @@ try{
     assert.equal(await save.isVisible(),true); assert.equal(await post.isVisible(),true);
     assert.equal(await p.locator('#result-share-close').isVisible(),true);
     const text=new URL(await post.getAttribute('href')).searchParams.get('text');
+    assertTags(text);
     assert.match(text,/12 \/ .*24/);
     await p.locator('#result-share-close').click();
     metrics.push([width,height,lang]);

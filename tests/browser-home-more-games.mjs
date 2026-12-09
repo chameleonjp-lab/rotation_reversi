@@ -40,7 +40,26 @@ try{
   await page.setViewportSize({width,height});
   for(const language of languages){
    await page.evaluate(lang=>homeReview.locale(lang),language);
+   if(language==='ja' && width===402 && height===655){
+    const title=page.locator('#home-title-main'), emblem=page.locator('#home-emblem-canvas');
+    assert.ok(await title.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=28),'title must be enlarged');
+    assert.ok((await emblem.boundingBox()).width>=54,'rotating emblem must be enlarged');
+    const frame=await emblem.evaluate(canvas=>canvas.toDataURL());
+    await page.waitForFunction(previous=>document.querySelector('#home-emblem-canvas').toDataURL()!==previous,frame);
+   }
    for(const mode of ['cpu','pvp','online']){
+    const controls=await page.evaluate(()=>{
+     const size=document.querySelector('.home-grid-choice');
+     const mode=document.querySelector('.home-mode-choice');
+     const side=document.querySelector('#home-side-group');
+     const view=document.querySelector('#home-bottom-options > :last-child');
+     const box=el=>el.getBoundingClientRect();
+     return {separated:box(size).bottom<=box(mode).top+1 && (!box(side).height || box(side).bottom<=box(view).top+1),
+      measures:[...size.querySelectorAll('button'),...mode.querySelectorAll('button')].map(b=>[box(b).width,box(b).height,parseFloat(getComputedStyle(b).fontSize)])};
+    });
+    const standard=height>=500;
+    assert.ok(controls.separated && controls.measures.every(([w,h,font])=>w>=44&&h>=(standard?44:34)&&font>=(standard?13:11)),
+      JSON.stringify({width,height,language,mode,controls}));
     await page.locator('#btn-mode-'+mode).click();
     const sample=await button.evaluate(el=>{
      const r=el.getBoundingClientRect(), styles=getComputedStyle(el),
