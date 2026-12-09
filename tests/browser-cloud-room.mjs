@@ -24,7 +24,8 @@ const env={ALLOWED_ORIGIN:orig,ROTATION_ONLINE_ENABLED:'1',ROOMS:{getByName(id){
 const files=['index.html','assets/css/game.css','assets/css/utilities.css','assets/js/i18n.js','assets/js/game.js','assets/js/online-client.js','assets/js/online-config.js','assets/workers/cpu.js'];
 for(const k of files){
  let s=await readFile(new URL('../'+k,import.meta.url),'utf8');
- if(k==='assets/js/online-config.js')s=s.replace('= ""', '= "'+api+'"');
+ // Force the isolated handshake endpoint even when the PR contains the deployed URL.
+ if(k==='assets/js/online-config.js')s='export const ONLINE_ENDPOINT = '+JSON.stringify(api)+';';
  if(k==='assets/js/game.js')s=s.replace('    })();','window.t={state,cellCenter,project3D,getCameraParams,getLegalMoves,cloud};\n    })();');
  ownerFiles.set(k,s);
 }
