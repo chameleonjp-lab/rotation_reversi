@@ -1460,13 +1460,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       };
 
-      // ゲーム状態（待った・履歴なし）
+      // ゲーム状態
       // ================================================================
       // 15言語ローカライズ辞書（リキッドリバーシ準拠 LANG_ORDER）
       // ================================================================
       const state = {
         screen: "home",
-        boardSize: 8,
+        boardSize: 6,
         rotationMode: "cw",
         mode: "cpu",
         difficulty: "normal",
@@ -1488,6 +1488,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         anim: null,
         cpuTimer: null,
         passTimer: null,
+        cpuUndoHistory: [],
+        cpuUndoCount: 0,
 
         // トップ画面外周オレンジ矢印の回転ステップ状態
         homePerimeterTarget: 0,
@@ -1566,6 +1568,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       const shiftFlash = document.getElementById("shift-flash");
       const resultSnapshotCanvas = document.getElementById("result-snapshot-canvas");
       const resultSnapshotCtx = resultSnapshotCanvas.getContext("2d");
+      let resultSnapshotTime = 0;
 
       // Home controls
       const homeBtnLang = document.getElementById("home-btn-lang");
@@ -1604,6 +1607,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       // Game controls
       const gameBtnHome = document.getElementById("game-btn-home");
       const gameBtnReset = document.getElementById("game-btn-reset");
+      const gameBtnUndo = document.getElementById("game-btn-undo");
       const gameBtnRules = document.getElementById("game-btn-rules");
       const btnViewAngled = document.getElementById("view-angled");
       const btnViewTop = document.getElementById("view-top");
@@ -1636,6 +1640,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       const elResultKicker = document.getElementById("result-kicker");
       const elResultTitle = document.getElementById("result-title");
       const elResultSubtitle = document.getElementById("result-subtitle");
+      const elResUndoStat = document.getElementById("res-undo-stat");
+      const elResStatUndo = document.getElementById("res-stat-undo");
       const elResultUnlockNote = document.getElementById("result-unlock-note");
       const btnProtoAlpha = document.getElementById("btn-proto-alpha");
       const btnProtoBeta = document.getElementById("btn-proto-beta");
@@ -2118,6 +2124,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         if (AudioFX.bgmEnabled && AudioFX.ctx && AudioFX.ctx.state === "running") AudioFX.startBgmIfEnabled();
         document.body.classList.toggle("home-active", nextScreen === "home");
         document.body.classList.toggle("game-active", nextScreen === "game");
+        document.body.classList.toggle("result-active", nextScreen === "result");
         screenHome.classList.toggle("screen-hidden", nextScreen !== "home");
         screenGame.classList.toggle("screen-hidden", nextScreen !== "game");
         screenResult.classList.toggle("screen-hidden", nextScreen !== "result");
@@ -2125,6 +2132,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           resizeCanvas();
           requestAnimationFrame(resizeCanvas);
         } else if (nextScreen === "result") {
+          resultSnapshotTime = performance.now();
           renderResultSnapshot();
         } else if (nextScreen === "home" && state.pendingUnlockAnim) {
           const pending = state.pendingUnlockAnim;
@@ -3723,11 +3731,59 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         return chooseEvoMove(cpuPlayer, humanPlayer, EVO_CFG_V10);
       }
 
+      function canUndoCpuMove() {
+        return state.mode === "cpu" && state.screen === "game" &&
+          !state.gameOver && state.cpuUndoHistory.length > 0;
+      }
+
+      function undoCpuMove() {
+        if (!canUndoCpuMove()) return false;
+        const prior = state.cpuUndoHistory.pop();
+        // Stop callbacks associated with the superseded board, not just its UI.
+        state.sessionId++;
+        cpuWorkerReqId++;
+        if (state.cpuTimer !== null) clearTimeout(state.cpuTimer);
+        if (state.passTimer !== null) clearTimeout(state.passTimer);
+        if (cpuWorkerSession !== null && cpuWorker) {
+          cpuWorker.onmessage = null;
+          cpuWorker.onerror = null;
+          cpuWorker.terminate();
+          cpuWorker = null;
+        }
+        cpuWorkerSession = null;
+        state.cpuTimer = null;
+        state.passTimer = null;
+        state.anim = null;
+        state.busy = false;
+        state.hoverCell = null;
+        elPassOverlay.classList.add("hidden");
+        shiftFlash.style.borderColor = "rgba(249, 115, 22, 0)";
+        shiftFlash.style.boxShadow = "none";
+
+        state.board = prior.board;
+        state.turn = prior.turn;
+        state.moveCount = prior.moveCount;
+        state.shiftCount = prior.shiftCount;
+        state.lastMove = prior.lastMove;
+        state.cpuUndoCount++;
+        updateGameUI();
+        return true;
+      }
+
       function executeMove(r, c, settleRemote = null) {
         if (state.busy || state.gameOver) return false;
         const flips = getFlips(state.board, r, c, state.turn);
         if (flips.length === 0) return false;
 
+        if (state.mode === "cpu" && state.turn === state.playerColor) {
+          state.cpuUndoHistory.push({
+            board: cloneBoard(state.board),
+            turn: state.turn,
+            moveCount: state.moveCount,
+            shiftCount: state.shiftCount,
+            lastMove: state.lastMove && { ...state.lastMove }
+          });
+        }
         state.busy = true;
         const activeSession = state.sessionId;
         const currentPlayer = state.turn;
@@ -3789,10 +3845,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function triggerShiftFlash() {
+        const activeSession = state.sessionId;
         const isOmega = isOmegaBattle();
         shiftFlash.style.borderColor = isOmega ? "rgba(250, 204, 21, 0.92)" : "rgba(249, 115, 22, 0.85)";
         shiftFlash.style.boxShadow = isOmega ? "inset 0 0 28px rgba(250, 204, 21, 0.30)" : "inset 0 0 26px rgba(249, 115, 22, 0.25)";
         setTimeout(() => {
+          if (state.sessionId !== activeSession) return;
           shiftFlash.style.borderColor = "rgba(249, 115, 22, 0)";
           shiftFlash.style.boxShadow = "none";
         }, 440);
@@ -3895,6 +3953,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             }
           };
           w.onerror = () => {
+            if (cpuWorker !== w) return;
             cpuWorkerFailed = true;
             try { w.terminate(); } catch (e) {}
             cpuWorker = null;
@@ -3950,6 +4009,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
       function populateResultData() {
         const t = T();
+        elResUndoStat.classList.toggle("hidden", state.mode !== "cpu");
+        elResStatUndo.textContent = String(state.cpuUndoCount);
         const { black, white } = countDiscs(state.board);
         const total = Math.max(1, black + white);
         const blackPct = (black / total) * 100;
@@ -3974,9 +4035,10 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const unlockMsg = state.justUnlockedKey ? t[state.justUnlockedKey] : "";
         elResultUnlockNote.textContent = unlockMsg;
         elResultUnlockNote.classList.toggle("hidden", !unlockMsg);
-        elResStatSize.textContent = state.mode === "cpu"
-          ? `${BOARD_SIZE}×${BOARD_SIZE}·${rotShort}·${diffNames[state.difficulty]}`
-          : `${BOARD_SIZE}×${BOARD_SIZE}·${rotShort}·2P`;
+        const resultMode = state.mode === "cpu" ? diffNames[state.difficulty]
+          : state.mode === "online" ? t.modeOnline : t.pvp;
+        elResStatSize.textContent = `${BOARD_SIZE}×${BOARD_SIZE} · ${rotShort}`;
+        document.getElementById("res-stat-mode").textContent = resultMode;
         elResStatMoves.textContent = t.movesVal(state.moveCount);
         elResStatShifts.textContent = t.shiftsVal(state.shiftCount);
 
@@ -4013,83 +4075,24 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function renderResultSnapshot() {
-        const w = resultSnapshotCanvas.width;
-        const h = resultSnapshotCanvas.height;
-        const c = resultSnapshotCtx;
-        c.clearRect(0, 0, w, h);
+        const rect = resultSnapshotCanvas.getBoundingClientRect();
+        const size = Math.floor(Math.min(rect.width, rect.height));
+        if (size <= 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        resultSnapshotCanvas.width = resultSnapshotCanvas.height = Math.floor(size * dpr);
+        resultSnapshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        const pad = 18;
-        const bSize = w - pad * 2;
-        const cell = bSize / BOARD_SIZE;
-
-        // マットブラック外枠
-        c.fillStyle = "#141816";
-        c.fillRect(0, 0, w, h);
-
-        // オセログリーン電子基板プレイエリア
-        const grad = c.createLinearGradient(pad, pad, pad + bSize, pad + bSize);
-        grad.addColorStop(0, "#0f683f");
-        grad.addColorStop(0.5, "#0b5231");
-        grad.addColorStop(1, "#073822");
-        c.fillStyle = grad;
-        c.fillRect(pad, pad, bSize, bSize);
-        c.strokeStyle = "rgba(217, 179, 98, 0.5)";
-        c.lineWidth = 2;
-        c.strokeRect(pad, pad, bSize, bSize);
-
-        // シルクスクリーングリッド線
-        c.strokeStyle = "rgba(220, 252, 231, 0.25)";
-        c.lineWidth = 1.2;
-        for (let i = 0; i <= BOARD_SIZE; i++) {
-          const p = pad + i * cell;
-          c.beginPath();
-          c.moveTo(pad, p);
-          c.lineTo(pad + bSize, p);
-          c.stroke();
-          c.beginPath();
-          c.moveTo(p, pad);
-          c.lineTo(p, pad + bSize);
-          c.stroke();
-        }
-
-        // 終局盤面の全オセロ駒（2層構造＋インナーリム）
-        for (let r = 0; r < BOARD_SIZE; r++) {
-          for (let col = 0; col < BOARD_SIZE; col++) {
-            const v = state.board[r][col];
-            if (v === EMPTY) continue;
-            const cx = pad + (col + 0.5) * cell;
-            const cy = pad + (r + 0.5) * cell;
-            const rad = cell * 0.41;
-            const isBlack = v === BLACK;
-
-            c.beginPath();
-            c.arc(cx + 1.5, cy + 2.5, rad, 0, Math.PI * 2);
-            c.fillStyle = "rgba(0, 0, 0, 0.4)";
-            c.fill();
-
-            c.beginPath();
-            c.arc(cx, cy + 1.4, rad, 0, Math.PI * 2);
-            c.fillStyle = isBlack ? "rgba(235, 235, 235, 0.85)" : "rgba(18, 18, 18, 0.9)";
-            c.fill();
-
-            c.beginPath();
-            c.arc(cx, cy, rad * 0.94, 0, Math.PI * 2);
-            c.fillStyle = isBlack ? "#121212" : "#f5f5f5";
-            c.fill();
-            c.strokeStyle = isBlack ? "rgba(180,180,180,0.32)" : "rgba(40,40,40,0.32)";
-            c.lineWidth = 1;
-            c.stroke();
-
-            c.beginPath();
-            c.arc(cx, cy, rad * 0.72, 0, Math.PI * 2);
-            c.strokeStyle = isBlack ? "rgba(255,255,255,0.14)" : "rgba(64,64,64,0.2)";
-            c.lineWidth = 0.8;
-            c.stroke();
-          }
-        }
+        // Keep the match viewpoint and PCB theme, without live guides or animation.
+        applyOmegaBoardChassis(resultSnapshotCanvas.parentElement, resultSnapshotTime, isOmegaBattle());
+        const cam = getCameraParams(size, state.targetTilt);
+        drawBoard3D(resultSnapshotCtx, cam, resultSnapshotTime, true);
+        drawSettledDiscs(resultSnapshotCtx, cam);
       }
 
       function updateGameUI() {
+        const isUndoAvailable = canUndoCpuMove();
+        gameBtnUndo.classList.toggle("hidden", state.mode !== "cpu");
+        gameBtnUndo.disabled = !isUndoAvailable;
         const { black, white } = countDiscs(state.board);
         const total = Math.max(1, black + white);
         const blackPct = (black / total) * 100;
@@ -4150,10 +4153,14 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
       function startNewMatch() {
         state.sessionId++;
+        state.cpuUndoHistory.length = 0;
+        state.cpuUndoCount = 0;
         if (state.cpuTimer) { clearTimeout(state.cpuTimer); state.cpuTimer = null; }
         if (state.passTimer) { clearTimeout(state.passTimer); state.passTimer = null; }
         elPassOverlay.classList.add("hidden");
         elResultWaitBar.classList.add("hidden");
+        shiftFlash.style.borderColor = "rgba(249, 115, 22, 0)";
+        shiftFlash.style.boxShadow = "none";
 
         buildBoardGeometry(state.boardSize);
         state.board = createInitialBoard(state.boardSize);
@@ -4191,15 +4198,15 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         return { bx: -4 + (c + 0.5) * u, by: -4 + (r + 0.5) * u };
       }
 
-      function getCameraParams() {
-        const theta = state.tilt * MAX_TILT_RAD;
+      function getCameraParams(size = canvasCssSize, tilt = state.tilt) {
+        const theta = tilt * MAX_TILT_RAD;
         const cosT = Math.cos(theta);
         const sinT = Math.sin(theta);
-        const baseScale = canvasCssSize / (9.6 + state.tilt * 1.65);
+        const baseScale = size / (9.6 + tilt * 1.65);
         const focal = baseScale * CAM_DIST;
-        const cx = canvasCssSize * 0.5;
-        const cy = canvasCssSize * (0.5 - state.tilt * 0.032);
-        return { theta, cosT, sinT, focal, cx, cy, baseScale };
+        const cx = size * 0.5;
+        const cy = size * (0.5 - tilt * 0.032);
+        return { tilt, theta, cosT, sinT, focal, cx, cy, baseScale };
       }
 
       function project3D(x, y, z, cam) {
@@ -4220,27 +4227,46 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         return { x, y };
       }
 
+      let viewportWidth = 0;
+      let viewportHeight = 0;
+
       function resizeCanvas() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
-        const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-        ambientCanvas.width = Math.floor(vw * dpr);
-        ambientCanvas.height = Math.floor(vh * dpr);
-        ambientCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const viewport = window.visualViewport;
+        const layoutViewport = !viewport || Math.abs(viewport.scale - 1) > 0.01;
+        const vw = Math.floor(layoutViewport ? window.innerWidth : viewport.width);
+        const vh = Math.floor(layoutViewport ? window.innerHeight : viewport.height);
+        if (vw !== viewportWidth || vh !== viewportHeight) {
+          viewportWidth = vw;
+          viewportHeight = vh;
+          document.documentElement.style.setProperty("--rr-viewport-width", `${vw}px`);
+          document.documentElement.style.setProperty("--rr-viewport-height", `${vh}px`);
+        }
 
-        if (elBoardSlot && elBoardWrapper && state.screen === "game") {
-          const slotW = elBoardSlot.clientWidth;
-          const slotH = elBoardSlot.clientHeight;
-          if (slotW > 40 && slotH > 40) {
-            const fit = Math.max(180, Math.floor(Math.min(slotW, slotH, 580)));
-            elBoardWrapper.style.width = `${fit}px`;
-            elBoardWrapper.style.height = `${fit}px`;
-          }
+        const ambientWidth = Math.floor(vw * dpr);
+        const ambientHeight = Math.floor(vh * dpr);
+        if (ambientCanvas.width !== ambientWidth || ambientCanvas.height !== ambientHeight) {
+          ambientCanvas.width = ambientWidth;
+          ambientCanvas.height = ambientHeight;
+          ambientCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        if (state.screen === "result") {
+          renderResultSnapshot();
+          return;
+        }
+        if (state.screen !== "game" || !elBoardSlot || !elBoardWrapper) return;
+
+        const slot = elBoardSlot.getBoundingClientRect();
+        const fit = Math.floor(Math.min(slot.width, slot.height));
+        if (fit > 0) {
+          elBoardWrapper.style.width = `${fit}px`;
+          elBoardWrapper.style.height = `${fit}px`;
         }
 
         const rect = canvas.getBoundingClientRect();
-        if (rect.width > 10) {
-          const size = Math.max(160, Math.floor(Math.min(rect.width, rect.height || rect.width)));
+        const size = Math.floor(Math.min(rect.width, rect.height));
+        if (size > 0) {
           canvasCssSize = size;
           canvas.width = Math.floor(size * dpr);
           canvas.height = Math.floor(size * dpr);
@@ -4252,7 +4278,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       }
 
-      function drawQuad(pts, fillStyle, strokeStyle = null, lineWidth = 1) {
+      function drawQuad(ctx, pts, fillStyle, strokeStyle = null, lineWidth = 1) {
         ctx.beginPath();
         ctx.moveTo(pts[0].x, pts[0].y);
         for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
@@ -4268,7 +4294,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       }
 
-      function drawHexBolt(x, y, cam) {
+      function drawHexBolt(ctx, x, y, cam) {
         const p = project3D(x, y, 0.02, cam);
         const rx = p.scale * 0.13;
         const ry = rx * Math.max(0.35, cam.cosT);
@@ -4296,7 +4322,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       // 電子基板（PCB）の銅箔パターン＆スルーホールビア描画
-      function drawPcbTraces(cam, u) {
+      function drawPcbTraces(ctx, cam, u) {
         ctx.save();
         // 1) 45度配線パターン（各マス内部に規則的なプリント基板トレース）
         ctx.lineCap = "round";
@@ -4373,7 +4399,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             project3D(xMax, xMax, 0.002, cam),
             project3D(xMin, xMax, 0.002, cam)
           ];
-          drawQuad(pts, null, "rgba(52, 211, 153, 0.14)", 0.9);
+          drawQuad(ctx, pts, null, "rgba(52, 211, 153, 0.14)", 0.9);
         }
         ctx.restore();
       }
@@ -4475,16 +4501,18 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       function syncOmegaBoardChassis(now, active) {
         const wrapper = document.getElementById("board-wrapper");
         if (!wrapper) return;
+        if (!active && !omegaChassisActive) return;
+        omegaChassisActive = active;
+        applyOmegaBoardChassis(wrapper, now, active);
+      }
+
+      function applyOmegaBoardChassis(wrapper, now, active) {
         if (!active) {
-          if (omegaChassisActive) {
-            wrapper.style.background = "";
-            wrapper.style.borderColor = "";
-            wrapper.style.boxShadow = "";
-            omegaChassisActive = false;
-          }
+          wrapper.style.background = "";
+          wrapper.style.borderColor = "";
+          wrapper.style.boxShadow = "";
           return;
         }
-        omegaChassisActive = true;
         const p = getOmegaPulse(now);
         const bgTop = lerpRgbStr([22, 24, 26], [180, 128, 16], p);
         const bgMid = lerpRgbStr([11, 12, 14], [116, 76, 10], p);
@@ -4528,7 +4556,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
         // 盤面全体の微細な黄色放電フラッシュ
         const inner = 4.05;
-        drawQuad([
+        drawQuad(ctx, [
           project3D(-inner, -inner, 0.05, cam),
           project3D(inner, -inner, 0.05, cam),
           project3D(inner, inner, 0.05, cam),
@@ -4540,15 +4568,17 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       }
 
-      function drawBoard3D(cam, now) {
+      function drawBoard3D(ctx, cam, now, forResult = false) {
         const outer = 4.52;
         const inner = 4.0;
         const depth = -0.44;
         const u = getCellUnit();
 
+        const isShifting = !forResult && state.anim?.type === "shift";
+
         // シャドウ
-        const shOffset = 0.28 * state.tilt;
-        drawQuad([
+        const shOffset = 0.28 * cam.tilt;
+        drawQuad(ctx, [
           project3D(-outer - 0.12, -outer + shOffset, depth - 0.08, cam),
           project3D(outer + 0.12, -outer + shOffset, depth - 0.08, cam),
           project3D(outer + 0.18, outer + 0.22 + shOffset, depth - 0.08, cam),
@@ -4559,7 +4589,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const omegaP = omegaMode ? getOmegaPulse(now) : 0;
 
         // マットブラックCNCシャーシ前面（回転駒型決戦兵器戦は黒⇔金色の同期点滅）
-        if (state.tilt > 0.02) {
+        if (cam.tilt > 0.02) {
           const frontPts = [
             project3D(-outer, outer, 0, cam),
             project3D(outer, outer, 0, cam),
@@ -4571,12 +4601,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             frontGrad.addColorStop(0, lerpRgbStr([22, 24, 26], [245, 198, 42], omegaP));
             frontGrad.addColorStop(0.5, lerpRgbStr([11, 12, 14], [194, 134, 14], omegaP));
             frontGrad.addColorStop(1, lerpRgbStr([4, 5, 6], [108, 62, 10], omegaP));
-            drawQuad(frontPts, frontGrad, lerpRgbStr([72, 78, 84], [254, 240, 138], omegaP, (0.30 + omegaP * 0.55).toFixed(3)), 1.2);
+            drawQuad(ctx, frontPts, frontGrad, lerpRgbStr([72, 78, 84], [254, 240, 138], omegaP, (0.30 + omegaP * 0.55).toFixed(3)), 1.2);
           } else {
             frontGrad.addColorStop(0, "#232926");
             frontGrad.addColorStop(0.5, "#131715");
             frontGrad.addColorStop(1, "#080a09");
-            drawQuad(frontPts, frontGrad, "rgba(148, 170, 158, 0.22)", 1);
+            drawQuad(ctx, frontPts, frontGrad, "rgba(148, 170, 158, 0.22)", 1);
           }
 
           const midL = project3D(-outer + 0.45, outer, depth * 0.5, cam);
@@ -4585,11 +4615,11 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           ctx.moveTo(midL.x, midL.y);
           ctx.lineTo(midR.x, midR.y);
           if (omegaMode) {
-            ctx.strokeStyle = state.anim && state.anim.type === "shift"
+            ctx.strokeStyle = isShifting
               ? "rgba(254, 240, 138, 0.96)"
               : lerpRgbStr([120, 96, 36], [254, 240, 138], omegaP, (0.35 + omegaP * 0.60).toFixed(3));
           } else {
-            ctx.strokeStyle = state.anim && state.anim.type === "shift"
+            ctx.strokeStyle = isShifting
               ? "rgba(249, 115, 22, 0.85)"
               : "rgba(16, 185, 129, 0.35)";
           }
@@ -4609,23 +4639,22 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           metalGrad.addColorStop(0, lerpRgbStr([26, 28, 30], [253, 224, 71], omegaP));
           metalGrad.addColorStop(0.5, lerpRgbStr([14, 15, 17], [212, 146, 18], omegaP));
           metalGrad.addColorStop(1, lerpRgbStr([7, 8, 9], [120, 68, 12], omegaP));
-          drawQuad(topFramePts, metalGrad, lerpRgbStr([86, 92, 98], [254, 240, 138], omegaP, (0.32 + omegaP * 0.58).toFixed(3)), 1.5);
+          drawQuad(ctx, topFramePts, metalGrad, lerpRgbStr([86, 92, 98], [254, 240, 138], omegaP, (0.32 + omegaP * 0.58).toFixed(3)), 1.5);
         } else {
           metalGrad.addColorStop(0, "#272d2a");
           metalGrad.addColorStop(0.5, "#191e1b");
           metalGrad.addColorStop(1, "#101311");
-          drawQuad(topFramePts, metalGrad, "rgba(168, 190, 178, 0.25)", 1.2);
+          drawQuad(ctx, topFramePts, metalGrad, "rgba(168, 190, 178, 0.25)", 1.2);
         }
 
         // 四隅の精密六角ボルト
         const boltPos = 4.26;
-        drawHexBolt(-boltPos, -boltPos, cam);
-        drawHexBolt(boltPos, -boltPos, cam);
-        drawHexBolt(boltPos, boltPos, cam);
-        drawHexBolt(-boltPos, boltPos, cam);
+        drawHexBolt(ctx, -boltPos, -boltPos, cam);
+        drawHexBolt(ctx, boltPos, -boltPos, cam);
+        drawHexBolt(ctx, boltPos, boltPos, cam);
+        drawHexBolt(ctx, -boltPos, boltPos, cam);
 
         // 外枠4辺の精密スリット（回転駒型決戦兵器戦は黒⇔金色同期発光）
-        const isShifting = Boolean(state.anim && state.anim.type === "shift");
         if (omegaMode) {
           ctx.strokeStyle = isShifting
             ? "rgba(254, 240, 138, 0.96)"
@@ -4660,12 +4689,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           boardGrad.addColorStop(0, lerpRgbStr([15, 104, 63], [168, 26, 26], omegaP));
           boardGrad.addColorStop(0.5, lerpRgbStr([11, 82, 49], [128, 18, 18], omegaP));
           boardGrad.addColorStop(1, lerpRgbStr([7, 59, 35], [76, 10, 10], omegaP));
-          drawQuad(playPts, boardGrad, lerpRgbStr([217, 179, 98], [250, 204, 21], omegaP, (0.45 + omegaP * 0.42).toFixed(3)), 1.6);
+          drawQuad(ctx, playPts, boardGrad, lerpRgbStr([217, 179, 98], [250, 204, 21], omegaP, (0.45 + omegaP * 0.42).toFixed(3)), 1.6);
         } else {
           boardGrad.addColorStop(0, "#0f683f");
           boardGrad.addColorStop(0.5, "#0b5231");
           boardGrad.addColorStop(1, "#073b23");
-          drawQuad(playPts, boardGrad, "rgba(217, 179, 98, 0.42)", 1.5);
+          drawQuad(ctx, playPts, boardGrad, "rgba(217, 179, 98, 0.42)", 1.5);
         }
 
         // 同心リングの微細なグリーン階調（オセロカラーを維持）
@@ -4678,7 +4707,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             if (!fill) continue;
             const x0 = -4 + c * u;
             const y0 = -4 + r * u;
-            drawQuad([
+            drawQuad(ctx, [
               project3D(x0, y0, 0, cam),
               project3D(x0 + u, y0, 0, cam),
               project3D(x0 + u, y0 + u, 0, cam),
@@ -4688,7 +4717,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
 
         // 電子基板の銅箔配線パターン＆スルーホールビア
-        drawPcbTraces(cam, u);
+        drawPcbTraces(ctx, cam, u);
 
         // シルクスクリーン風グリッド線
         ctx.strokeStyle = omegaMode ? lerpRgbStr([220, 252, 231], [254, 226, 226], omegaP, 0.28) : "rgba(220, 252, 231, 0.24)";
@@ -4728,7 +4757,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
 
         // 回転方向矢印（回転前は次に動かす方向を表示／反転中も直前の回転方向を維持／回転中は高速チェイシング）
-        if (state.showGuide || isShifting) {
+        if (!forResult && (state.showGuide || isShifting)) {
           const isFlipping = Boolean(state.anim && state.anim.type === "flip");
           const activeDir = isShifting
             ? (state.anim.dir || 1)
@@ -4843,12 +4872,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         ];
         ctx.save();
         if (dashed) ctx.setLineDash([4, 3]);
-        drawQuad(pts, null, strokeStyle, lineWidth);
+        drawQuad(ctx, pts, null, strokeStyle, lineWidth);
         ctx.restore();
       }
 
       // 純粋な黒・白オセロカラー＋精密機械ディテールの2層オセロ駒
-      function drawDisc3D(bx, by, bz, color, cam, flipScale = 1, popScale = 1, alpha = 1) {
+      function drawDisc3D(ctx, bx, by, bz, color, cam, flipScale = 1, popScale = 1, alpha = 1) {
         const u = getCellUnit();
         const discHeight = 0.14 * u;
         const midZ = bz + discHeight * 0.5;
@@ -5440,6 +5469,18 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         c.restore();
       }
 
+      function drawSettledDiscs(ctx, cam) {
+        // Row order is the painter's order used for the animated discs.
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            const color = state.board[r][c];
+            if (color === EMPTY) continue;
+            const { bx, by } = cellCenter(r, c);
+            drawDisc3D(ctx, bx, by, 0, color, cam);
+          }
+        }
+      }
+
       function renderGameBoard(now) {
         if (state.screen !== "game") {
           syncOmegaBoardChassis(now, false);
@@ -5455,7 +5496,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const u = getCellUnit();
         ctx.clearRect(0, 0, canvasCssSize, canvasCssSize);
 
-        drawBoard3D(cam, now);
+        drawBoard3D(ctx, cam, now);
 
         if (state.lastMove && (!state.anim || state.anim.type !== "shift")) {
           drawCellFrame3D(state.lastMove.r, state.lastMove.c, omegaMode ? "rgba(254, 240, 138, 0.96)" : "rgba(249, 115, 22, 0.9)", 2.3, false, cam);
@@ -5470,13 +5511,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             if (isHover) {
               const x0 = -4 + mv.c * u;
               const y0 = -4 + mv.r * u;
-              drawQuad([
+              drawQuad(ctx, [
                 project3D(x0, y0, 0.005, cam),
                 project3D(x0 + u, y0, 0.005, cam),
                 project3D(x0 + u, y0 + u, 0.005, cam),
                 project3D(x0, y0 + u, 0.005, cam)
               ], omegaMode ? "rgba(250, 204, 21, 0.26)" : "rgba(16, 185, 129, 0.24)");
-              drawDisc3D(bx, by, 0, state.turn, cam, 1, 0.96, 0.52);
+              drawDisc3D(ctx, bx, by, 0, state.turn, cam, 1, 0.96, 0.52);
 
               const hoverDir = getShiftDirForMove(state.moveCount + 1, BOARD_SIZE, state.rotationMode);
               if (hoverDir !== 0) {
@@ -5550,19 +5591,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           }
           if (totalT >= 1) animDoneCallback = state.anim.onDone;
         } else {
-          for (let r = 0; r < BOARD_SIZE; r++) {
-            for (let c = 0; c < BOARD_SIZE; c++) {
-              const color = state.board[r][c];
-              if (color === EMPTY) continue;
-              const { bx, by } = cellCenter(r, c);
-              drawList.push({ bx, by, bz: 0, color, flipScale: 1, popScale: 1 });
-            }
-          }
+          drawSettledDiscs(ctx, cam);
         }
 
         drawList.sort((a, b) => a.by - b.by);
         for (const item of drawList) {
-          drawDisc3D(item.bx, item.by, item.bz, item.color, cam, item.flipScale, item.popScale, 1);
+          drawDisc3D(ctx, item.bx, item.by, item.bz, item.color, cam, item.flipScale, item.popScale, 1);
         }
 
         if (omegaMode) {
@@ -5658,6 +5692,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setText("res-hdr-matrix", t.statMatrix);
         setText("res-hdr-moves", t.statMoves);
         setText("res-hdr-shifts", t.statShifts);
+        setText("res-undo-label", t.statUndo);
         setText("btn-play-again", t.playAgain);
         setText("btn-inspect-board", t.inspectBoard);
         setText("btn-result-home", t.backHome);
@@ -5669,6 +5704,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setText("rules-p2-body", t.rulesP2Body);
         setText("rules-p3-title", t.rulesP3Title);
         setText("rules-p3-body", t.rulesP3Body);
+        setText("rules-p4-title", t.rulesP4Title);
+        setText("rules-p4-body", t.rulesP4Body);
         setText("btn-rules-ok", t.closeBtn);
 
         setText("lang-modal-title", t.langModalTitle);
@@ -5680,6 +5717,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         btnSound.setAttribute("title", t.soundToggle);
         gameBtnReset.setAttribute("aria-label", t.resetBtn);
         gameBtnReset.setAttribute("title", t.resetBtn);
+        gameBtnUndo.setAttribute("aria-label", t.undoBtn);
+        gameBtnUndo.setAttribute("title", t.undoBtn);
         btnCloseRules.setAttribute("aria-label", t.closeBtn);
         btnCloseLang.setAttribute("aria-label", t.closeBtn);
         const gameViewGroup = document.getElementById("game-view-group");
@@ -5709,7 +5748,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           const btn = document.createElement("button");
           btn.type = "button";
           btn.textContent = item.name;
-          btn.className = "lang-grid-btn py-2 px-1.5 rounded-lg text-[11px] font-semibold text-slate-200 truncate" + (item.code === currentLang ? " lang-active" : "");
+          btn.className = "lang-grid-btn py-2 px-1.5 rounded-lg text-[11px] font-semibold text-slate-200" + (item.code === currentLang ? " lang-active" : "");
           btn.addEventListener("click", () => {
             saveLang(item.code);
             AudioFX.playTap();
@@ -5967,16 +6006,64 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       canvas.addEventListener("pointerleave", () => {
         state.hoverCell = null;
       });
-      canvas.addEventListener("pointerdown", (e) => {
-        if (state.busy || state.gameOver) return;
+      function boardMove(pos) {
+        if (state.screen !== "game" || state.busy || state.gameOver || !pos) return;
         if (state.mode === "cpu" && state.turn === getCpuColor()) return;
         if (state.mode === "online" && state.online.active && state.turn !== state.online.myColor) return;
-        const pos = getCellFromPointer(e);
-        if (!pos) return;
         if (state.mode === "online") {
           if (getFlips(state.board, pos.r, pos.c, state.turn).length) cloud.move(pos.r, pos.c);
         } else executeMove(pos.r, pos.c);
+      }
+
+      // Mouse retains click-to-place. Touch/pen commit on release only: a
+      // long-press, drag, pinch, or cancelled platform gesture is not a move.
+      let boardTap = null;
+      const TAP_TIME = 450;
+      const TAP_TRAVEL = 10;
+      const isDirect = (e) => e.pointerType === "touch" || e.pointerType === "pen";
+      window.addEventListener("pointerdown", (e) => {
+        if (isDirect(e) && !e.isPrimary) boardTap = null;
+      }, true);
+      canvas.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        const pos = getCellFromPointer(e);
+        if (!isDirect(e)) {
+          boardMove(pos);
+          return;
+        }
+        if (!e.isPrimary || state.screen !== "game" || state.busy || state.gameOver || !pos) return;
+        if (state.mode === "cpu" && state.turn === getCpuColor()) return;
+        if (state.mode === "online" && state.online.active && state.turn !== state.online.myColor) return;
+        boardTap = {id:e.pointerId,x:e.clientX,y:e.clientY,start:performance.now(),pos,
+          board:state.board,turn:state.turn,move:state.moveCount,session:state.sessionId};
       });
+      canvas.addEventListener("pointermove", (e) => {
+        if (boardTap?.id === e.pointerId && Math.hypot(e.clientX-boardTap.x,e.clientY-boardTap.y) > TAP_TRAVEL) boardTap = null;
+      });
+      canvas.addEventListener("pointercancel", () => { boardTap = null; });
+      canvas.addEventListener("lostpointercapture", () => { boardTap = null; });
+      canvas.addEventListener("pointerup", (e) => {
+        if (!isDirect(e) || boardTap?.id !== e.pointerId) return;
+        const began = boardTap;
+        boardTap = null;
+        if (!e.isPrimary || performance.now()-began.start >= TAP_TIME ||
+            Math.hypot(e.clientX-began.x,e.clientY-began.y) > TAP_TRAVEL ||
+            began.board !== state.board || began.turn !== state.turn ||
+            began.move !== state.moveCount || began.session !== state.sessionId) return;
+        const pos = getCellFromPointer(e);
+        if (pos?.r === began.pos.r && pos.c === began.pos.c) boardMove(pos);
+      });
+
+      // Preserve editable controls (including the room number) and vertical
+      // scrolling on the home/results screens. OS-owned gestures remain OS-owned.
+      function preventGameGesture(e) {
+        if (e.target instanceof Element &&
+            !e.target.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])") &&
+            e.target.closest("#screen-home, #screen-game, #screen-result, [id^='modal-']")) e.preventDefault();
+      }
+      for (const event of ["contextmenu", "dblclick", "gesturestart", "gesturechange"]) {
+        document.addEventListener(event, preventGameGesture, {capture:true,passive:false});
+      }
 
       gameBtnHome.addEventListener("click", () => {
         state.sessionId++;
@@ -5990,6 +6077,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         AudioFX.playTap();
         setScreen("home");
         syncHomeUI();
+      });
+      gameBtnUndo.addEventListener("click", () => {
+        if (undoCpuMove()) AudioFX.playTap();
       });
       gameBtnReset.addEventListener("click", () => {
         AudioFX.playTap();
@@ -6057,7 +6147,24 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       homeBtnSound.addEventListener("click", toggleSound);
       btnSound.addEventListener("click", toggleSound);
 
+      const rulesPages = document.getElementById("rules-pages");
+      const rulesPageButtons = [...document.querySelectorAll("[data-rules-page]")];
+      function setRulesPage(number) {
+        for (const button of rulesPageButtons) {
+          const selected = button.dataset.rulesPage === number;
+          button.setAttribute("aria-pressed", String(selected));
+          document.getElementById(button.getAttribute("aria-controls")).classList.toggle("is-current", selected);
+        }
+        rulesPages.scrollTop = 0;
+      }
+      for (const button of rulesPageButtons) {
+        button.addEventListener("click", () => {
+          AudioFX.playTap();
+          setRulesPage(button.dataset.rulesPage);
+        });
+      }
       const openRules = () => {
+        setRulesPage("1");
         AudioFX.playTap();
         modalRules.classList.remove("hidden");
         modalRules.classList.add("flex");
@@ -6287,6 +6394,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         if (document.visibilityState === "visible") cloud.reconnect();
       });
 
+      // Online status and long localized labels can change the slot without resizing the viewport.
+      if (typeof ResizeObserver !== "undefined") {
+        const boardSlots = new ResizeObserver(resizeCanvas);
+        boardSlots.observe(elBoardSlot);
+        boardSlots.observe(resultSnapshotCanvas.parentElement.parentElement);
+      }
       window.addEventListener("resize", resizeCanvas);
       window.addEventListener("orientationchange", () => setTimeout(resizeCanvas, 120));
       if (window.visualViewport) {
