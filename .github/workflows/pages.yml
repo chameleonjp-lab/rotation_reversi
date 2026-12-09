@@ -24,6 +24,7 @@ jobs:
           node --check assets/js/game.js
           node --check assets/js/i18n.js
           node --check assets/workers/cpu.js
+          node --test tests/home-language.test.mjs
           grep -Fq './assets/js/game.js' index.html
           grep -Fq './assets/css/game.css' index.html
           grep -Fq './assets/css/utilities.css' index.html
