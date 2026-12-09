@@ -1011,9 +1011,9 @@ html, body { overscroll-behavior: none; }
    than showing the tight landscape controls on a roomy portrait phone. */
 @container rrHome (max-width: 495px) and (min-height: 535px) {
   #screen-home .home-shell {
-    --rr-phone-target: clamp(36px, 7.45cqh, 56px);
-    --rr-phone-gap: clamp(6px, 1.18cqh, 10px);
-    gap: clamp(8px, 1.5cqh, 15px);
+    --rr-phone-target: clamp(36px, 7.3cqh, 54px);
+    --rr-phone-gap: clamp(5px, 1.08cqh, 9px);
+    gap: clamp(7px, 1.28cqh, 13px);
   }
   #screen-home .home-header { gap: 10px; padding-block: 1px; }
   #screen-home .home-emblem-box {
@@ -1079,17 +1079,6 @@ html, body { overscroll-behavior: none; }
   }
   #screen-home #online-room-input { min-width: 0; font-size: 16px; padding-inline: 4px; letter-spacing: 0; }
   #screen-home #btn-online-join { white-space: normal; padding-inline: 7px; overflow-wrap: anywhere; }
-}
-@container rrHome (max-width: 495px) and (min-height: 595px) {
-  #screen-home .home-panel > :is(.home-grid-choice, .home-mode-choice) { grid-column: 1 / -1; }
-}
-
-@container rrHome (max-width: 495px) and (min-height: 535px) {
-  #screen-home .home-shell {
-    --rr-phone-target: clamp(36px, 7.3cqh, 54px);
-    --rr-phone-gap: clamp(5px, 1.08cqh, 9px);
-    gap: clamp(7px, 1.28cqh, 13px);
-  }
   #screen-home #home-bottom-options { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); }
   #screen-home :is(#lbl-side-black,#lbl-side-white) {
     font-size: clamp(10px, 3.5cqw, 14px);
@@ -1112,3 +1101,7 @@ html, body { overscroll-behavior: none; }
     gap: 2px 3px;
   }
 }
+@container rrHome (max-width: 495px) and (min-height: 595px) {
+  #screen-home .home-panel > :is(.home-grid-choice, .home-mode-choice) { grid-column: 1 / -1; }
+}
+

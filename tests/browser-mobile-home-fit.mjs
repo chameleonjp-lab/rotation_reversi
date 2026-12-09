@@ -29,7 +29,7 @@ try{
  await page.goto(origin);
  await page.waitForFunction(()=>!!window.fitFixture);
  const data=[];
- for(const [width,height] of [[402,655],[393,630],[390,608],[390,586],[375,560],[320,480],[430,720],[402,700],[667,305],[700,402],[1280,800]]){
+ for(const [width,height] of [[402,655],[393,630],[390,608],[390,586],[393,619],[360,619],[375,560],[320,480],[430,720],[402,700],[667,305],[700,402],[1280,800]]){
    await page.setViewportSize({width,height});
    await page.waitForFunction(h=>parseFloat(document.documentElement.style.getPropertyValue('--rr-viewport-height'))===h,height);
    const entry=await page.evaluate(({width,height})=>{
@@ -59,6 +59,28 @@ try{
      }
    }
  }
+ await page.setViewportSize({width:402,height:655});
+ await page.waitForFunction(()=>parseFloat(document.documentElement.style.getPropertyValue('--rr-viewport-height'))===655);
+ const inset=await page.addStyleTag({content:'#screen-home { padding-top:44px; padding-bottom:34px; }'});
+ const safe=await page.evaluate(()=>{
+   const failures=[];
+   for(const lang of fitFixture.languages){
+     for(const mode of ['cpu','online']){
+       fitFixture.show(lang,mode,true,mode==='online');
+       const tools=document.getElementById('home-btn-lang').getBoundingClientRect();
+       const button=document.getElementById(mode==='cpu'?'btn-start-game':'btn-online-leave').getBoundingClientRect();
+       if(tools.top<44 || button.bottom>innerHeight-33)failures.push({lang,mode,top:tools.top,bottom:button.bottom});
+     }
+   }
+   return failures;
+ });
+ assert.deepEqual(safe,[]);
+ await inset.evaluate(x=>x.remove());
+ await page.evaluate(()=>fitFixture.show('ja','cpu',false));
+ await page.locator('[data-home-size="8"]').tap();
+ await page.locator('#btn-start-game').tap();
+ assert.equal(await page.locator('#screen-game').isVisible(),true);
+ assert.equal(await page.locator('#screen-home').isVisible(),false);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify(data));
 }finally{await b.close();}
