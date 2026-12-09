@@ -378,9 +378,9 @@
       font-weight: 800;
       box-shadow: 0 2px 0 #043825, 0 0 12px rgba(16, 185, 129, 0.35);
     }
-    body.game-active {
-      overflow: hidden;
-      height: 100dvh;
+    body.game-active, body.result-active {
+      height: var(--rr-viewport-height, 100dvh);
+      min-height: 0;
     }
     #screen-home {
       height: 100dvh;
@@ -396,12 +396,151 @@
       flex-shrink: 0;
       margin-block: auto;
     }
-    #screen-game {
-      height: 100dvh;
-      max-height: 100dvh;
-      overflow: hidden;
-      padding-top: max(8px, env(safe-area-inset-top));
-      padding-bottom: max(8px, env(safe-area-inset-bottom));
+    #screen-game, #screen-result {
+      box-sizing: border-box;
+      width: min(100%, var(--rr-viewport-width, 100vw));
+      height: var(--rr-viewport-height, 100dvh);
+      min-height: 0;
+      padding-block: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom));
+      padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+      margin-inline: auto;
+      container-type: size;
+    }
+    #screen-game .game-topbar {
+      height: auto;
+      min-height: 2.15rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #screen-game .game-topbar > div {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      margin-inline-start: auto;
+    }
+    #screen-game .game-topbar button { min-height: 28px; }
+    #screen-game .game-hud-panel > div:first-child { height: auto; min-height: 28px; }
+    #screen-game #turn-text,
+    #screen-game #result-wait-title,
+    #screen-game #result-wait-sub {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #screen-game #btn-open-result { max-width: 46%; white-space: normal; }
+    #screen-game #online-game-status { overflow-wrap: anywhere; }
+    #screen-game #pass-card { max-width: 100%; }
+    #screen-result .result-shell {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: clamp(6px, 2cqh, 16px);
+      height: 100%;
+      max-height: 44rem;
+      align-items: end;
+    }
+    .result-board-slot {
+      min-inline-size: 0;
+      min-block-size: 0;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: end center;
+      container-type: size;
+    }
+    .result-board-chassis {
+      width: min(100cqw, 100cqh, 16rem);
+      aspect-ratio: 1;
+    }
+    #screen-result .result-panel { min-width: 0; }
+    #screen-result #res-stat-size {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-overflow: clip;
+    }
+    #screen-result .result-panel button { min-height: 32px; }
+    @container (min-width: 755px) {
+      #screen-game .game-shell { max-width: 64rem; }
+    }
+    @container (min-width: 500px) {
+      #screen-result .result-shell {
+        grid-template-columns: minmax(0, 1fr) minmax(15rem, 26rem);
+        grid-template-rows: minmax(0, 1fr);
+        max-width: 64rem;
+        gap: clamp(8px, 2cqw, 3rem);
+        align-items: center;
+      }
+      .result-board-slot { place-items: center; }
+      .result-board-chassis { width: min(100cqw, 100cqh, 36rem); }
+    }
+    @container (max-width: 350px) {
+      #screen-game .game-topbar button { padding-inline: 4px; }
+      #screen-game #hud-black, #screen-game #hud-white { gap: 4px; padding-inline: 4px; }
+      #screen-game .game-hud-panel > div:first-child { gap: 4px; }
+      #screen-game #shift-badge { padding-inline: 4px; }
+      #screen-game #btn-open-result { padding-inline: 6px; }
+    }
+    @container (max-height: 590px) {
+      #screen-result .result-panel { padding: 10px; gap: 7px; }
+      #screen-result .result-panel > div { row-gap: 5px; }
+      #screen-result .result-panel .mech-well { padding-block: 4px; }
+      #screen-result .result-panel .grid-cols-2 > .mech-well {
+        flex-direction: row;
+        justify-content: space-around;
+        gap: 4px;
+      }
+      #screen-result .result-panel .grid-cols-3 {
+        grid-template-columns: minmax(0, 1.8fr) repeat(2, minmax(0, 1fr));
+        gap: 4px;
+      }
+      #screen-result .result-panel > div:last-child {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+        gap: 4px;
+        align-items: stretch;
+      }
+      #screen-result .result-panel > div:last-child > div { gap: 4px; }
+      #screen-result #result-title { font-size: 1.25rem; line-height: 1.18; }
+      #screen-result #final-black, #screen-result #final-white { font-size: 1.35rem; line-height: 1.08; }
+      #screen-result .result-panel button {
+        padding: 4px 2px;
+        line-height: 1.12;
+        font-size: 11px;
+        letter-spacing: normal;
+        overflow-wrap: anywhere;
+      }
+    }
+    @container (max-height: 390px) {
+      #screen-game .game-shell { gap: 4px; }
+      #screen-game .game-topbar { min-height: 28px; }
+      #screen-game .game-hud-panel { padding-block: 4px; }
+      #screen-game #result-wait-bar { padding-block: 4px; }
+      #screen-game #btn-open-result { padding-block: 4px; }
+      #screen-game #pass-card { padding: 6px; gap: 6px; }
+      #screen-result .result-panel { padding: 6px; gap: 4px; }
+      #screen-result .result-panel .mech-well { padding-block: 2px; }
+      #screen-result .result-panel button { padding-block: 3px; }
+    }
+    #modal-rules {
+      box-sizing: border-box;
+      width: min(100%, var(--rr-viewport-width, 100vw));
+      height: var(--rr-viewport-height, 100dvh);
+      padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+      padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+      container-type: size;
+    }
+    #modal-rules > .mech-panel { max-height: 100%; min-height: 0; }
+    #modal-rules > .mech-panel > div:nth-child(2) { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+    #modal-rules > .mech-panel > div:first-child, #btn-rules-ok { flex-shrink: 0; }
+    @container (max-height: 550px) {
+      #modal-rules > .mech-panel { padding: 10px; gap: 7px; }
+      #modal-rules > .mech-panel > div:nth-child(2) { line-height: 1.3; }
+      #modal-rules > .mech-panel > div:nth-child(2) > p { margin-block: 0 6px; }
+    }
+    @container (min-width: 565px) and (max-height: 410px) {
+      #modal-rules > .mech-panel { max-width: 46rem; }
+      #modal-rules > .mech-panel > div:nth-child(2) {
+        columns: 2;
+        column-gap: 1rem;
+      }
+      #modal-rules > .mech-panel > div:nth-child(2) > p { break-inside: avoid; }
     }
     .online-input {
       background: #060b09;
@@ -437,7 +576,6 @@
       #screen-home .home-panel { padding: 0.6rem; gap: 0.35rem; }
       #screen-home .home-seg-btn { padding-top: 0.3rem; padding-bottom: 0.28rem; font-size: 10.5px; }
       #screen-home .home-cta { padding-top: 0.5rem; padding-bottom: 0.5rem; font-size: 0.8rem; }
-      #screen-game .game-topbar { height: 2.15rem; }
       #screen-game .game-hud-panel { padding: 0.35rem 0.6rem; gap: 0.25rem; }
     }
     /* 試作機α(3秒) / 試作機β(4秒) 解放演出アニメーション＆入力遮断 */
@@ -588,3 +726,116 @@
     .omega-screen-quake {
       animation: omegaEarthquake 0.22s linear infinite;
     }
+
+
+/* Game-owned input: retain ordinary vertical scrolling outside the board. */
+html, body { overscroll-behavior: none; }
+#screen-home, #screen-game, #screen-result {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior-x: none;
+}
+#screen-home, #screen-result { touch-action: pan-y; }
+#screen-home input, #screen-game input, #screen-result input,
+#screen-home textarea, #screen-game textarea, #screen-result textarea {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#screen-game canvas.game-canvas { touch-action: none; }
+
+/* Fit the setup to the visible app area, not a fixed device model.
+   Readable translations can use two lines; the vertical spacing compresses first. */
+#screen-home {
+  container-name: rrHome;
+  container-type: size;
+  height: var(--rr-viewport-height, 100dvh);
+  max-height: var(--rr-viewport-height, 100dvh);
+  overflow: hidden;
+}
+#screen-home .home-shell { min-width: 0; }
+#screen-home .home-panel > *, #screen-home .home-panel .grid > * { min-width: 0; }
+#screen-home .home-seg-btn, #screen-home .home-cta,
+#screen-home #btn-online-resume, #screen-home #btn-online-leave {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.12;
+}
+#screen-home .home-seg-btn.truncate,
+#screen-home :is(#lbl-side-black, #lbl-side-white, #proto-alpha-label, #proto-beta-label, #proto-omega-label),
+#screen-home #home-title-main {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+#screen-home #home-title-main { line-height: 1.1; }
+#screen-home .home-header { max-width: 100%; }
+#screen-home #online-status-note:empty { display: none; }
+@container rrHome (max-height: 636px) {
+  #screen-home .home-shell { gap: 5px; }
+  #screen-home .home-header { gap: 6px; }
+  #screen-home .home-emblem-box { width: 33px; height: 33px; }
+  #screen-home #home-title-main { font-size: clamp(15px, 4.5vw, 20px); }
+  #screen-home #home-title-sub { display: none; }
+  #screen-home .home-panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    padding: 6px;
+    gap: 4px 6px;
+  }
+  #screen-home .home-panel > * { grid-column: 1 / -1; }
+  #screen-home .home-panel > :is(.home-grid-choice, .home-mode-choice) { grid-column: span 1; }
+  #screen-home .home-panel .mech-well { gap: 2px; padding: 2px; }
+  #screen-home .home-panel > :is(.home-grid-choice, .home-mode-choice, .home-rotation-choice),
+  #screen-home :is(#home-cpu-settings, #home-bottom-options > div) { gap: 2px; }
+  #screen-home .home-panel :is([id^="lbl-home-"], #home-size-rule-note) {
+    font-size: 10px; line-height: 1.08; letter-spacing: 0.025em;
+  }
+  #screen-home .home-seg-btn {
+    min-height: 30px; padding: 2px 3px; font-size: clamp(9px, 2.8vw, 12px);
+    line-height: 1.08; letter-spacing: 0;
+  }
+  #screen-home .home-cta { min-height: 34px; padding: 4px 6px; font-size: 12px; line-height: 1.1; }
+  #screen-home #home-cpu-settings > .mech-well { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #screen-home #home-cpu-settings > .mech-well > .grid { display: contents; }
+  #screen-home #home-cpu-settings > .mech-well button { width: auto; }
+  #screen-home :is(#proto-lock-icon,#proto-beta-lock-icon) { width: 10px; height: 10px; }
+  #screen-home :is(#proto-status-tag,#proto-beta-status-tag,#proto-omega-tag) {
+    font-size: 7px; padding: 0 2px; line-height: 1.1;
+  }
+  #screen-home :is(#btn-proto-alpha,#btn-proto-beta,#btn-proto-omega) { gap: 2px; }
+  #screen-home #home-online-settings:not(.hidden) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: stretch; gap: 3px 5px;
+  }
+  #screen-home #home-online-settings > :is(#btn-online-resume,#btn-online-leave,#online-status-note) { grid-column: 1 / -1; }
+  #screen-home #home-online-settings input { min-width: 0; padding-inline: 3px; font-size: 16px; letter-spacing: 0; }
+  #screen-home #btn-online-join { min-height: 32px; padding: 3px 5px; font-size: 11px; white-space: normal; }
+  #screen-home :is(#home-btn-lang,#home-btn-sound,#home-btn-rules) { min-height: 30px; padding-block: 3px; }
+}
+@container rrHome (min-width: 480px) and (max-height: 410px) {
+  #screen-home .home-shell { display: grid; justify-items: center; max-width: 680px; }
+  #screen-home .home-toolbar, #screen-home .home-header { grid-area: 1 / 1; }
+  #screen-home .home-header { pointer-events: none; max-width: 48%; }
+  #screen-home .home-panel { grid-area: 2 / 1; }
+  #screen-home .home-panel > .home-rotation-choice, #screen-home .home-panel > #home-bottom-options {
+    grid-column: span 1; grid-row: 2;
+  }
+  #screen-home #home-cpu-settings > .mech-well { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #screen-home #home-cpu-settings .home-seg-btn { font-size: 11px; }
+}
+@container rrHome (min-width: 480px) and (max-height: 350px) {
+  #screen-home .home-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #screen-home .home-panel > :is(.home-grid-choice, .home-mode-choice, .home-rotation-choice) {
+    grid-column: span 1; grid-row: 1;
+  }
+  #screen-home .home-panel > :is(#home-cpu-settings, #home-online-settings) { grid-column: 1 / -1; grid-row: 2; }
+  #screen-home .home-panel > #home-bottom-options { grid-column: 1 / span 2; grid-row: 3; }
+  #screen-home .home-panel > #btn-start-game { grid-column: 3; grid-row: 3; align-self: end; }
+  #screen-home:has(#btn-start-game.hidden) .home-panel > #home-bottom-options { grid-column: 1 / -1; }
+  #screen-home #home-cpu-settings .home-seg-btn { font-size: 10px; }
+  #screen-home .home-seg-btn { min-height: 28px; }
+}

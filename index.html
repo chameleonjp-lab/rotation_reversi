@@ -27,7 +27,7 @@
   <section id="screen-home" class="app-layer flex flex-col items-center justify-center px-5 sm:px-8">
     <div class="home-shell w-full max-w-[440px] flex flex-col items-center justify-center gap-3 sm:gap-3.5">
       <!-- Top Bar (Top-Left: 🌏language / Top-Right: Sound & Rules) -->
-      <div class="w-full flex items-center justify-between gap-2">
+      <div class="home-toolbar w-full flex items-center justify-between gap-2">
         <button id="home-btn-lang" type="button" class="mech-pill hover:bg-emerald-950/80 text-emerald-200 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1 shrink-0" aria-label="Language" title="Language">
           <span>🌏language</span>
         </button>
@@ -61,20 +61,20 @@
       <!-- Machined Configuration Panel (1-Screen Fit, Full-Width Rows matching Liquid Reversi) -->
       <div class="home-panel w-full mech-panel rounded-2xl p-4 sm:p-4.5 flex flex-col gap-3">
         <!-- Row 1: Board Size (Dedicated 1 Row) -->
-        <div class="flex flex-col gap-1">
+        <div class="home-grid-choice flex flex-col gap-1">
           <div class="flex items-center justify-between gap-2">
             <span id="lbl-home-grid" class="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400 truncate">盤面サイズ</span>
-            <span id="home-size-rule-note" class="text-[10.5px] font-mono text-emerald-300 truncate">4リング · 2手目開始</span>
+            <span id="home-size-rule-note" class="text-[10.5px] font-mono text-emerald-300 truncate">3リング · 3手目開始</span>
           </div>
           <div class="grid grid-cols-3 gap-1.5 mech-well p-1 rounded-xl">
-            <button data-home-size="6" type="button" class="home-size-btn home-seg-btn btn-seg py-2 pt-2.5 rounded-md text-xs font-mono font-semibold text-slate-300 hover:text-white">6×6</button>
-            <button data-home-size="8" type="button" class="home-size-btn home-seg-btn btn-seg seg-on-green py-2 pt-2.5 rounded-md text-xs font-mono font-bold">8×8</button>
+            <button data-home-size="6" type="button" class="home-size-btn home-seg-btn btn-seg py-2 pt-2.5 rounded-md text-xs seg-on-green font-mono font-bold">6×6</button>
+            <button data-home-size="8" type="button" class="home-size-btn home-seg-btn btn-seg py-2 pt-2.5 rounded-md text-xs font-mono font-semibold text-slate-300 hover:text-white">8×8</button>
             <button data-home-size="10" type="button" class="home-size-btn home-seg-btn btn-seg py-2 pt-2.5 rounded-md text-xs font-mono font-semibold text-slate-300 hover:text-white">10×10</button>
           </div>
         </div>
 
         <!-- Row 2: Match Mode (Dedicated 1 Row: vs CPU / 2人対戦 / オンライン対戦) -->
-        <div class="flex flex-col gap-1">
+        <div class="home-mode-choice flex flex-col gap-1">
           <span id="lbl-home-mode" class="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400 truncate">対戦モード</span>
           <div class="grid grid-cols-3 gap-1.5 mech-well p-1 rounded-xl">
             <button id="btn-mode-cpu" data-home-mode="cpu" type="button" class="home-mode-btn home-seg-btn btn-seg seg-on-green py-2 pt-2.5 rounded-md text-xs font-bold truncate">vs CPU</button>
@@ -84,7 +84,7 @@
         </div>
 
         <!-- Row 3: Rotation Mode (CW / CCW / ALT Optimal Balance) -->
-        <div class="flex flex-col gap-1">
+        <div class="home-rotation-choice flex flex-col gap-1">
           <span id="lbl-home-rot" class="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400 truncate">回転方向</span>
           <div class="grid grid-cols-3 gap-1.5 mech-well p-1 rounded-xl">
             <button id="btn-rot-cw" data-home-rot="cw" type="button" class="home-rot-btn home-seg-btn btn-seg seg-on-orange py-2 pt-2.5 rounded-md text-xs font-bold truncate">↻ 右回転</button>
@@ -217,6 +217,12 @@
             </svg>
           </button>
 
+          <button id="game-btn-undo" type="button" class="mech-pill text-slate-200 px-2 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition shrink-0" aria-label="待った（一手戻す）" title="待った（一手戻す）" disabled>
+            <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7a5 5 0 0 1-5 5h-3a5 5 0 0 1-4-2L4.5 14a1.7 1.7 0 0 1 2.5-2.2L8 13Z"></path>
+            </svg>
+          </button>
+
           <button id="game-btn-reset" type="button" class="mech-pill hover:bg-emerald-950/80 text-orange-300 border-orange-400/35 p-1.5 rounded-lg transition shrink-0" aria-label="やり直す" title="やり直す">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
@@ -302,14 +308,16 @@
        SCREEN 3: RESULT SCREEN (Top: Final Board / Bottom: Score Result)
        ========================================================= -->
   <section id="screen-result" class="app-layer screen-hidden min-h-screen flex flex-col items-center justify-center px-4 py-6">
-    <div class="w-full max-w-md flex flex-col items-center gap-4">
-      <!-- TOP: Final Board Snapshot (Liquid Reversi Layout) -->
-      <div class="w-64 h-64 sm:w-72 sm:h-72 board-chassis rounded-2xl p-2 flex items-center justify-center">
-        <canvas id="result-snapshot-canvas" width="480" height="480" class="w-full h-full rounded-xl"></canvas>
+    <div class="result-shell w-full max-w-md flex flex-col items-center gap-4">
+      <!-- Final board uses the same PCB renderer and chassis as play. -->
+      <div class="result-board-slot">
+        <div class="result-board-chassis board-chassis rounded-2xl p-1.5 sm:p-2 overflow-hidden">
+          <canvas id="result-snapshot-canvas" width="256" height="256" class="w-full h-full block rounded-xl"></canvas>
+        </div>
       </div>
 
-      <!-- BOTTOM: Score & Result Panel -->
-      <div class="w-full mech-panel rounded-2xl p-5 flex flex-col items-center gap-4 border border-emerald-400/30">
+      <!-- Score & Result Panel -->
+      <div class="result-panel w-full mech-panel rounded-2xl p-5 flex flex-col items-center gap-4 border border-emerald-400/30">
         <div class="text-center">
           <div id="result-kicker" class="text-[11px] font-mono font-bold tracking-[0.26em] uppercase text-emerald-300">MATCH COMPLETE</div>
           <h2 id="result-title" class="text-2xl sm:text-3xl font-black text-white mt-0.5">黒の勝利</h2>
@@ -357,6 +365,11 @@
           </div>
         </div>
 
+        <div id="res-undo-stat" class="hidden rounded-lg mech-well py-1.5 px-2 text-center" aria-live="off">
+          <span id="res-undo-label" class="text-[11px] text-slate-400">待った回数</span>
+          <span id="res-stat-undo" class="ml-1 text-xs font-mono font-bold text-slate-100 tabular-nums">0</span>
+        </div>
+
         <!-- Result Actions -->
         <div class="w-full flex flex-col gap-2 pt-0.5">
           <button id="btn-play-again" type="button" class="w-full py-3 rounded-lg text-sm font-black tracking-[0.16em] text-white btn-mech-cta">
@@ -383,9 +396,10 @@
         <button id="btn-close-rules" type="button" class="text-slate-400 hover:text-white text-xl leading-none px-2 py-1" aria-label="閉じる">&times;</button>
       </div>
       <div class="text-xs sm:text-sm text-slate-300 space-y-3 leading-relaxed">
-        <p><strong id="rules-p1-title" class="text-white">1. 基本ルール・待ったなし一本勝負</strong><br /><span id="rules-p1-body">相手の駒を縦・横・斜めに挟んで反転させます。合法手がない場合は自動でパス（盤面中央に案内表示・回転なし）となります。</span></p>
-        <p><strong id="rules-p2-title" class="text-orange-400">2. 右回転・左回転・最適バランス交互シフト</strong><br /><span id="rules-p2-body">着手して反転した直後に全駒がリングに沿って1マス移動します。右回転・左回転は8×8/10×10が2手目から、6×6は3手目から発動。交互モードは6×6（3手目〜2手ごと）、8×8（2手目〜3手ごと）、10×10（1手目〜毎手）の間隔で方向が切り替わります。</span></p>
-        <p><strong id="rules-p3-title" class="text-emerald-300">3. 戦略のポイント</strong><br /><span id="rules-p3-body">角の駒も次のシフトで隣へ移動します。回転矢印の1マス手前に配置して次の回転で角へ滑り込ませるのが有効です。</span></p>
+        <p><strong id="rules-p1-title" class="text-white">1. 基本ルール</strong><br /><span id="rules-p1-body">黒が先手。空きマスに置き、自分の駒で縦・横・斜めに挟んだ相手の駒を裏返します。挟める場所がなければ自動でパス（回転なし）。両者とも置けなくなったら、駒が多い方の勝ち。同数は引き分けです。</span></p>
+        <p><strong id="rules-p2-title" class="text-orange-400">2. 盤面の回転</strong><br /><span id="rules-p2-body">着手・反転のあと、各リングの駒が1マスずつ動きます。6×6は全方向で3手目から。8×8・10×10は右・左が2手目から、交互が1手目から。交互は右回転で始まり、着手ごとに方向が変わります。</span></p>
+        <p><strong id="rules-p3-title" class="text-emerald-300">3. CPU戦と「待った」</strong><br /><span id="rules-p3-body">初期設定は6×6・CPU戦・普通（入門向け）。対局中に手のアイコンで自分の直前の着手と、その後のCPUの着手や回転を戻せます。成功回数は結果に表示。2人対戦・オンラインでは使えません。</span></p>
+        <p><strong id="rules-p4-title" class="text-emerald-300">4. オンライン対戦</strong><br /><span id="rules-p4-body">作成者が自分の色・盤面・回転を選び、相手が4桁のIDで入室すると反対の色になります。対局中に切断すると再接続の猶予は20秒。相手だけが接続中のまま期限を迎えるとその相手の勝ちです。</span></p>
       </div>
       <button id="btn-rules-ok" type="button" class="w-full py-2.5 rounded-lg text-xs sm:text-sm font-black tracking-wider text-white btn-mech-cta">
         閉じる
