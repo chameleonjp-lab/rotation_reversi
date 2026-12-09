@@ -385,9 +385,16 @@
     #screen-home {
       height: 100dvh;
       max-height: 100dvh;
-      overflow: hidden;
+      justify-content: flex-start;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
       padding-top: max(12px, env(safe-area-inset-top));
       padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+    #screen-home .home-shell {
+      flex-shrink: 0;
+      margin-block: auto;
     }
     #screen-game {
       height: 100dvh;
