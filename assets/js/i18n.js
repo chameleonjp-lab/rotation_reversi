@@ -52,6 +52,7 @@
           viewAngled: "斜め上",
           viewTop: "真上",
           startGame: "対局開始",
+          moreGames: "その他のゲーム",
           homeBtn: "ホーム",
           trackBtn: "軌道",
           youShort: "YOU",
@@ -157,6 +158,7 @@
           viewAngled: "3D",
           viewTop: "Top",
           startGame: "START MATCH",
+          moreGames: "More games",
           homeBtn: "Home",
           trackBtn: "TRACK",
           youShort: "YOU",
@@ -262,6 +264,7 @@
           viewAngled: "3D",
           viewTop: "Arriba",
           startGame: "INICIAR PARTIDA",
+          moreGames: "Más juegos",
           homeBtn: "Inicio",
           trackBtn: "GUÍA",
           youShort: "TÚ",
@@ -367,6 +370,7 @@
           viewAngled: "3D",
           viewTop: "Topo",
           startGame: "INICIAR PARTIDA",
+          moreGames: "Mais jogos",
           homeBtn: "Início",
           trackBtn: "TRILHA",
           youShort: "VOCÊ",
@@ -472,6 +476,7 @@
           viewAngled: "斜视",
           viewTop: "俯视",
           startGame: "开始对局",
+          moreGames: "更多游戏",
           homeBtn: "主页",
           trackBtn: "轨道",
           youShort: "你",
@@ -577,6 +582,7 @@
           viewAngled: "3D",
           viewTop: "Dessus",
           startGame: "LANCER LA PARTIE",
+          moreGames: "Autres jeux",
           homeBtn: "Menu",
           trackBtn: "PISTE",
           youShort: "VOUS",
@@ -682,6 +688,7 @@
           viewAngled: "3D",
           viewTop: "Oben",
           startGame: "SPIEL STARTEN",
+          moreGames: "Weitere Spiele",
           homeBtn: "Start",
           trackBtn: "BAHN",
           youShort: "DU",
@@ -787,6 +794,7 @@
           viewAngled: "3D",
           viewTop: "위에서",
           startGame: "대국 시작",
+          moreGames: "다른 게임",
           homeBtn: "홈",
           trackBtn: "트랙",
           youShort: "YOU",
@@ -892,6 +900,7 @@
           viewAngled: "3D",
           viewTop: "Сверху",
           startGame: "НАЧАТЬ ПАРТИЮ",
+          moreGames: "Другие игры",
           homeBtn: "Меню",
           trackBtn: "ТРЕК",
           youShort: "ВЫ",
@@ -997,6 +1006,7 @@
           viewAngled: "3D",
           viewTop: "Alto",
           startGame: "INIZIA PARTITA",
+          moreGames: "Altri giochi",
           homeBtn: "Home",
           trackBtn: "TRACCIA",
           youShort: "TU",
@@ -1102,6 +1112,7 @@
           viewAngled: "斜視",
           viewTop: "俯視",
           startGame: "開始對局",
+          moreGames: "更多遊戲",
           homeBtn: "首頁",
           trackBtn: "軌道",
           youShort: "你",
@@ -1207,6 +1218,7 @@
           viewAngled: "3D",
           viewTop: "Atas",
           startGame: "MULAI MAIN",
+          moreGames: "Game lainnya",
           homeBtn: "Home",
           trackBtn: "JALUR",
           youShort: "ANDA",
@@ -1312,6 +1324,7 @@
           viewAngled: "3D",
           viewTop: "Üst",
           startGame: "OYUNU BAŞLAT",
+          moreGames: "Diğer oyunlar",
           homeBtn: "Menü",
           trackBtn: "HAT",
           youShort: "SEN",
@@ -1417,6 +1430,7 @@
           viewAngled: "3D",
           viewTop: "Trên",
           startGame: "BẮT ĐẦU",
+          moreGames: "Trò chơi khác",
           homeBtn: "Chính",
           trackBtn: "RÃNH",
           youShort: "BẠN",
@@ -1522,6 +1536,7 @@
           viewAngled: "3D",
           viewTop: "บน",
           startGame: "เริ่มเกม",
+          moreGames: "เกมอื่น ๆ",
           homeBtn: "หน้าหลัก",
           trackBtn: "ราง",
           youShort: "คุณ",
@@ -1677,6 +1692,18 @@
         th: ["แชร์บน X", "บันทึกภาพ", "เปิดหน้าสร้างโพสต์ X", "บันทึกภาพแล้วแนบลงในโพสต์บน X"],
       };
 
+      const RESULT_REPLAY_TEXT = {
+        ja: "演出をもう一度見る", en: "Replay result animation", es: "Repetir animación del resultado",
+        pt: "Repetir animação do resultado", "zh-CN": "重播结算动画", fr: "Rejouer l’animation du résultat",
+        de: "Ergebnisanimation wiederholen", ko: "결과 연출 다시 보기", ru: "Повторить анимацию результата",
+        it: "Ripeti l’animazione del risultato", "zh-TW": "重播結算動畫", id: "Putar ulang animasi hasil",
+        tr: "Sonuç animasyonunu tekrar oynat", vi: "Phát lại hiệu ứng kết quả", th: "เล่นภาพเคลื่อนไหวผลอีกครั้ง"
+      };
+
+      function getResultReplayText() {
+        return RESULT_REPLAY_TEXT[currentLang] || RESULT_REPLAY_TEXT.en;
+      }
+
       function getShareText() {
         return SHARE_TEXT[currentLang] || SHARE_TEXT.en;
       }
@@ -1685,4 +1712,4 @@
         return I18N[currentLang] || I18N.ja;
       }
 
-export { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, T };
+export { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, getResultReplayText, T };

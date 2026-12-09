@@ -789,6 +789,30 @@ html, body { overscroll-behavior: none; }
 #screen-home #home-title-main { line-height: 1.1; }
 #screen-home .home-header { max-width: 100%; }
 #screen-home #online-status-note:empty { display: none; }
+#screen-home .home-more-games {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: clamp(36px, 6.2cqh, 48px);
+  margin-top: 6px;
+  padding: 3px 10px;
+  border: 1px solid #767676;
+  border-radius: 8px;
+  background: #3c3c3c;
+  color: #f5f5f5;
+  font-size: clamp(12px, 2cqh, 17px);
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+#screen-home .home-more-games:hover { background: #505050; }
+#screen-home .home-more-games:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@container rrHome (max-height: 540px) {
+  #screen-home .home-more-games { min-height: 30px; }
+}
+
 @container rrHome (max-height: 636px) {
   #screen-home .home-shell { gap: 5px; }
   #screen-home .home-header { gap: 6px; }
@@ -851,6 +875,7 @@ html, body { overscroll-behavior: none; }
   #screen-home .home-panel > :is(#home-cpu-settings, #home-online-settings) { grid-column: 1 / -1; grid-row: 2; }
   #screen-home .home-panel > #home-bottom-options { grid-column: 1 / span 2; grid-row: 3; }
   #screen-home .home-panel > #btn-start-game { grid-column: 3; grid-row: 3; align-self: end; }
+  #screen-home .home-panel > #home-more-games { grid-column: 1 / -1; grid-row: 4; }
   #screen-home:has(#btn-start-game.hidden) .home-panel > #home-bottom-options { grid-column: 1 / -1; }
   #screen-home #home-cpu-settings .home-seg-btn { font-size: 10px; }
   #screen-home .home-seg-btn { min-height: 28px; }
@@ -1004,5 +1029,41 @@ html, body { overscroll-behavior: none; }
   #screen-result #btn-play-again {
     min-height: clamp(40px, 8.35cqh, 76px);
     font-size: clamp(15px, 2.55cqh, 26px);
+  }
+}
+
+/* Keep replay available even when the platform's reduced-motion setting
+   disables the automatic reveal. This control never changes the layout. */
+.result-board-chassis { position: relative; }
+#btn-result-replay {
+  position: absolute; inset-block-start: 5px; inset-inline-end: 5px;
+  width: 38px; height: 38px; display: grid; place-items: center;
+  border-radius: 8px; color: #bbf7d0; font-size: 20px; line-height: 1;
+  z-index: 1;
+}
+#btn-result-replay[hidden] { display: none; }
+@container rrResult (max-width: 495px) {
+  #screen-result .result-shell { gap: 6px; max-height: 100%; }
+  #screen-result .result-board-chassis { width: min(100cqw, 100cqh, 28rem); }
+  #screen-result .result-board-slot { place-items: end center; }
+  #screen-result .result-panel { padding: 7px 10px; gap: 5px; }
+  #screen-result .result-panel > div { row-gap: 4px; }
+  #screen-result #result-kicker { display: none; }
+  #screen-result #result-title { margin-top: 0; font-size: clamp(19px, 5.9cqw, 27px); line-height: 1.28; }
+  #screen-result #result-subtitle { margin-top: 0; line-height: 1.2; font-size: 11px; }
+  #screen-result #result-unlock-note { margin-top: 2px; padding: 2px 4px; line-height: 1.15; font-size: 10px; }
+  #screen-result .result-panel .grid-cols-2 > .mech-well {
+    flex-direction: row; justify-content: space-around; gap: 4px; min-width: 0; padding: 4px;
+  }
+  #screen-result :is(#res-label-black, #res-label-white) { font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; }
+  #screen-result :is(#final-black, #final-white) { margin-top: 0; font-size: clamp(22px,7cqw,30px); line-height: 1.14; }
+  #screen-result .result-panel .grid-cols-3 { grid-template-columns: minmax(0,1.65fr) repeat(2,minmax(0,1fr)); }
+  #screen-result .result-panel .grid-cols-3 > .mech-well { padding-block: 3px; }
+  #screen-result :is(#res-stat-size, #res-stat-mode) { line-height: 1.12; }
+  #screen-result #res-undo-stat { padding-block: 2px; line-height: 1.2; }
+  #screen-result .result-panel button {
+    min-height: clamp(32px, 6.35cqh, 44px);
+    font-size: clamp(11px, 3.5cqw, 14px);
+    line-height: 1.14; padding: 4px 3px; letter-spacing: normal;
   }
 }

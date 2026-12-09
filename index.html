@@ -16,7 +16,7 @@
   <meta name="twitter:description" content="1手ごとに全駒が回転する新感覚リバーシ。試作機α・β、そして回転駒型決戦兵器に挑め！" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b130f'/%3E%3Crect x='6' y='6' width='52' height='52' rx='9' fill='%230f683f' stroke='%23d9b362' stroke-width='2.5'/%3E%3Cline x1='32' y1='6' x2='32' y2='58' stroke='%23dcfce7' stroke-opacity='0.35' stroke-width='1.8'/%3E%3Cline x1='6' y1='32' x2='58' y2='32' stroke='%23dcfce7' stroke-opacity='0.35' stroke-width='1.8'/%3E%3Ccircle cx='20' cy='20' r='8.5' fill='%23111827' stroke='%2394a3b8' stroke-width='1.2'/%3E%3Ccircle cx='44' cy='20' r='8.5' fill='%23f8fafc'/%3E%3Ccircle cx='20' cy='44' r='8.5' fill='%23f8fafc'/%3E%3Ccircle cx='44' cy='44' r='8.5' fill='%23111827' stroke='%2394a3b8' stroke-width='1.2'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./assets/css/utilities.css" />
-  <link rel="stylesheet" href="./assets/css/game.css?v=desktop-20261210-1" />
+  <link rel="stylesheet" href="./assets/css/game.css?v=home-more-20261210-1" />
 </head>
 <body class="antialiased selection:bg-emerald-400/30">
   <!-- Ambient Background (Outer Perimeter Orange Arrows on Home + Mechanical Ripples) -->
@@ -179,6 +179,7 @@
         <button id="btn-start-game" type="button" class="home-cta w-full py-3 sm:py-3.5 rounded-lg text-sm sm:text-[15px] font-black tracking-[0.18em] text-white btn-mech-cta">
           対局開始
         </button>
+        <a id="home-more-games" class="home-more-games" href="https://chameleonjp-lab.github.io/chameleonjp_lab/">その他のゲーム</a>
       </div>
     </div>
   </section>
@@ -314,6 +315,9 @@
       <div class="result-board-slot">
         <div class="result-board-chassis board-chassis rounded-2xl p-1.5 sm:p-2 overflow-hidden">
           <canvas id="result-snapshot-canvas" width="256" height="256" class="w-full h-full block rounded-xl"></canvas>
+          <button id="btn-result-replay" type="button" class="mech-pill" aria-label="演出をもう一度見る" title="演出をもう一度見る" hidden>
+            <span aria-hidden="true">⟳</span>
+          </button>
         </div>
       </div>
 
@@ -535,6 +539,6 @@
     <canvas id="omega-fx-canvas" class="absolute inset-0 w-full h-full z-50 pointer-events-none hidden"></canvas>
   </div>
 
-  <script type="module" src="./assets/js/game.js?v=result-reveal-20261210-1"></script>
+  <script type="module" src="./assets/js/game.js?v=home-more-20261210-1"></script>
 </body>
 </html>

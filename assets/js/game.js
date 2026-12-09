@@ -1,6 +1,6 @@
 import { createOnlineClient } from "./online-client.js";
 import { ONLINE_ENDPOINT } from "./online-config.js";
-import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, T } from "./i18n.js?v=share-20261210-2";
+import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, getResultReplayText, T } from "./i18n.js?v=home-more-20261210-1";
 
     (function () {
       "use strict";
@@ -1568,6 +1568,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       const shiftFlash = document.getElementById("shift-flash");
       const resultSnapshotCanvas = document.getElementById("result-snapshot-canvas");
       const resultSnapshotCtx = resultSnapshotCanvas.getContext("2d");
+      const resultReplayButton = document.getElementById("btn-result-replay");
       let resultSnapshotTime = 0;
       let resultReveal = null;
 
@@ -4083,7 +4084,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         return state.board.map(row => row.join("")).join("/") + ":" + state.moveCount;
       }
 
-      function beginResultReveal(now) {
+      function beginResultReveal(now, manual = false) {
         if (!state.gameOver || resultReveal) return;
         const rings = RINGS.map(ring => ring.slice());
         // Traverse the same clockwise rings used by the board rules, outside in.
@@ -4095,14 +4096,19 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const placeEnd = placements.length ? (placements.length - 1) * spacing + landDuration : 0;
         let end = placeEnd + 100;
         const spins = [];
+        const settledHold = 180;
         for (let ring = rings.length - 1; ring >= 0; ring--) {
           const duration = 330 + rings[ring].length * 10;
           spins.push({ring, start: end, duration});
           end += duration;
+          // Let each completed ring visibly return to the recorded final
+          // board before the next ring starts. The last ring settles into the result.
+          if (ring > 0) end += settledHold;
         }
-        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const reduceMotion = !manual && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (resultReplayButton) resultReplayButton.hidden = true;
         resultReveal = {rings, placements, spacing, landDuration, placeEnd, spins, start: now,
-          end: reduceMotion ? 0 : end, key: resultBoardKey(), finished: false, lastPlaced: 0,
+          end: reduceMotion ? 0 : end, key: resultBoardKey(), finished: false, started: false, lastPlaced: 0,
           lastSoundAt: -Infinity, lastSpin: -1};
       }
 
@@ -4160,25 +4166,34 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         resultSnapshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         resultSnapshotCtx.clearRect(0, 0, size, size);
 
-        // Keep the match viewpoint and PCB theme, without directional guides.
+        // Keep the PCB theme in a fixed overhead view, without directional guides.
         applyOmegaBoardChassis(resultSnapshotCanvas.parentElement, resultSnapshotTime, isOmegaBattle());
-        const cam = getCameraParams(size, state.targetTilt);
+        const cam = getCameraParams(size, 0);
         drawBoard3D(resultSnapshotCtx, cam, resultSnapshotTime, true);
         const plan = resultReveal;
         if (!plan || plan.finished) {
           drawSettledDiscs(resultSnapshotCtx, cam);
+          if (resultReplayButton) resultReplayButton.hidden = !state.gameOver;
           return;
         }
         if (resultBoardKey() !== plan.key) {
           plan.finished = true;
           drawSettledDiscs(resultSnapshotCtx, cam);
+          if (resultReplayButton) resultReplayButton.hidden = !state.gameOver;
           return;
         }
-        const elapsed = Math.max(0, now - plan.start);
+        // Do not spend the opening animation while the result canvas is
+        // still hidden or before Safari has given it a drawable size.
+        if (!plan.started && playSound && !document.hidden) {
+          plan.start = now;
+          plan.started = true;
+        }
+        const elapsed = plan.started ? Math.max(0, now - plan.start) : 0;
         if (elapsed >= plan.end) {
           drawSettledDiscs(resultSnapshotCtx, cam);
           if (playSound) {
             plan.finished = true;
+            if (resultReplayButton) resultReplayButton.hidden = false;
             playResultEnding();
           }
           return;
@@ -4197,6 +4212,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             }
           }
           if (frame.spinIndex >= 0) plan.lastSpin = frame.spinIndex;
+        }
+        // Use the same renderer as the final snapshot at every completed
+        // circuit, rather than leaving the last interpolated frame on screen.
+        if (elapsed >= plan.placeEnd && frame.spinIndex < 0) {
+          drawSettledDiscs(resultSnapshotCtx, cam);
+          return;
         }
         // In an early-ended game some rings have no discs. A single PCB light
         // shows their circuit without pretending an empty square is occupied.
@@ -4273,7 +4294,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           ctx.fillRect(40, boardTop, boardSize, boardSize);
           ctx.save();
           ctx.translate(40, boardTop);
-          const cam = getCameraParams(boardSize, state.targetTilt);
+          const cam = getCameraParams(boardSize, 0);
           drawBoard3D(ctx, cam, resultSnapshotTime, true);
           drawSettledDiscs(ctx, cam);
           ctx.restore();
@@ -4347,6 +4368,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         if (!resultShareDialog.open) resultShareDialog.showModal();
       }
       resultShareButton?.addEventListener("click", () => { void shareFinishedMatch(); });
+      resultReplayButton?.addEventListener("click", () => {
+        if (state.screen !== "result" || !state.gameOver || (resultReveal && !resultReveal.finished)) return;
+        const now = performance.now();
+        resultReveal = null;
+        beginResultReveal(now, true);
+        renderResultSnapshot(now, true);
+      });
 
       function updateGameUI() {
         const isUndoAvailable = canUndoCpuMove();
@@ -5942,6 +5970,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setText("btn-home-view-angled", t.viewAngled);
         setText("btn-home-view-top", t.viewTop);
         setText("btn-start-game", t.startGame);
+        setText("home-more-games", t.moreGames);
 
         setText("game-home-label", t.homeBtn);
         setText("view-angled", t.viewAngled);
@@ -5957,6 +5986,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setText("btn-play-again", t.playAgain);
         setText("btn-inspect-board", t.inspectBoard);
         setText("btn-result-home", t.backHome);
+        resultReplayButton?.setAttribute("aria-label", getResultReplayText());
+        resultReplayButton?.setAttribute("title", getResultReplayText());
         const [share, saveImage, openX, shareHint] = getShareText();
         setText("btn-result-share", share);
         setText("result-share-title", share);
