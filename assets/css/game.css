@@ -856,6 +856,15 @@ html, body { overscroll-behavior: none; }
   #screen-home #btn-online-join { min-height: 32px; padding: 3px 5px; font-size: 11px; white-space: normal; }
   #screen-home :is(#home-btn-lang,#home-btn-sound,#home-btn-rules) { min-height: 30px; padding-block: 3px; }
 }
+/* Reclaim vertical space only on unusually short portrait windows. */
+@container rrHome (max-width: 479px) and (max-height: 445px) {
+  #screen-home .home-shell { gap: 3px; }
+  #screen-home .home-emblem-box { width: 23px; height: 23px; }
+  #screen-home .home-panel { padding: 4px; gap: 3px 4px; }
+  #screen-home .home-more-games { margin-top: 7px; min-height: 28px; }
+  #screen-home .home-seg-btn { min-height: 24px; padding-block: 1px; }
+  #screen-home #home-cpu-settings .home-seg-btn { font-size: clamp(9px, 2.5vw, 11px); }
+}
 @container rrHome (min-width: 480px) and (max-height: 410px) {
   #screen-home .home-shell { display: grid; justify-items: center; max-width: 680px; }
   #screen-home .home-toolbar, #screen-home .home-header { grid-area: 1 / 1; }
@@ -873,10 +882,11 @@ html, body { overscroll-behavior: none; }
     grid-column: span 1; grid-row: 1;
   }
   #screen-home .home-panel > :is(#home-cpu-settings, #home-online-settings) { grid-column: 1 / -1; grid-row: 2; }
-  #screen-home .home-panel > #home-bottom-options { grid-column: 1 / span 2; grid-row: 3; }
+  #screen-home .home-panel > #home-bottom-options { grid-column: 1 / span 2; grid-row: 3 / span 2; align-self: end; }
   #screen-home .home-panel > #btn-start-game { grid-column: 3; grid-row: 3; align-self: end; }
-  #screen-home .home-panel > #home-more-games { grid-column: 1 / -1; grid-row: 4; }
-  #screen-home:has(#btn-start-game.hidden) .home-panel > #home-bottom-options { grid-column: 1 / -1; }
+  #screen-home .home-panel > #home-more-games { grid-column: 3; grid-row: 4; align-self: start; }
+  #screen-home:has(#btn-start-game.hidden) .home-panel > #home-bottom-options { grid-row: 3; }
+  #screen-home:has(#btn-start-game.hidden) .home-panel > #home-more-games { grid-row: 3; align-self: end; }
   #screen-home #home-cpu-settings .home-seg-btn { font-size: 10px; }
   #screen-home .home-seg-btn { min-height: 28px; }
 }

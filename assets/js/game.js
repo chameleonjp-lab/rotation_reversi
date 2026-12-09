@@ -4270,7 +4270,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const moves = `${value("res-hdr-moves")} ${value("res-stat-moves")} · ${value("res-hdr-shifts")} ${value("res-stat-shifts")}`;
         const undo = state.mode === "cpu" ? `${value("res-undo-label")} ${value("res-stat-undo")}` : "";
         const note = state.justUnlockedKey ? value("result-unlock-note") : "";
-        const text = [`${title} · ${outcome}`, detail, `${black} / ${white}`, mode].filter(Boolean).join("\n");
+        const text = [`${title} · ${outcome}`, detail, `${black} / ${white}`, mode,
+          "#回転リバーシ", "#Rotation Reversi"].filter(Boolean).join("\n");
         const gameUrl = document.querySelector('link[rel="canonical"]').href;
         const intent = new URL("https://x.com/intent/tweet");
         intent.search = new URLSearchParams({text, url: gameUrl});
