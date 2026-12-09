@@ -24,7 +24,7 @@
   <meta name="twitter:description" content="1手ごとに全駒が回転する新感覚リバーシ。試作機α・β、そして回転駒型決戦兵器に挑め！" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b130f'/%3E%3Crect x='6' y='6' width='52' height='52' rx='9' fill='%230f683f' stroke='%23d9b362' stroke-width='2.5'/%3E%3Cline x1='32' y1='6' x2='32' y2='58' stroke='%23dcfce7' stroke-opacity='0.35' stroke-width='1.8'/%3E%3Cline x1='6' y1='32' x2='58' y2='32' stroke='%23dcfce7' stroke-opacity='0.35' stroke-width='1.8'/%3E%3Ccircle cx='20' cy='20' r='8.5' fill='%23111827' stroke='%2394a3b8' stroke-width='1.2'/%3E%3Ccircle cx='44' cy='20' r='8.5' fill='%23f8fafc'/%3E%3Ccircle cx='20' cy='44' r='8.5' fill='%23f8fafc'/%3E%3Ccircle cx='44' cy='44' r='8.5' fill='%23111827' stroke='%2394a3b8' stroke-width='1.2'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./assets/css/utilities.css" />
-  <link rel="stylesheet" href="./assets/css/game.css?v=home-more-20261210-2" />
+  <link rel="stylesheet" href="./assets/css/game.css?v=home-controls-20261210-1" />
 </head>
 <body class="antialiased selection:bg-emerald-400/30">
   <!-- Ambient Background (Outer Perimeter Orange Arrows on Home + Mechanical Ripples) -->
@@ -70,7 +70,7 @@
       <!-- Machined Configuration Panel (1-Screen Fit, Full-Width Rows matching Liquid Reversi) -->
       <div class="home-panel w-full mech-panel rounded-2xl p-4 sm:p-4.5 flex flex-col gap-3">
         <!-- Row 1: Board Size (Dedicated 1 Row) -->
-        <div class="home-grid-choice flex flex-col gap-1">
+        <div class="home-grid-choice flex flex-col gap-1" role="group" aria-labelledby="lbl-home-grid">
           <div class="flex items-center justify-between gap-2">
             <span id="lbl-home-grid" class="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400 truncate">盤面サイズ</span>
             <span id="home-size-rule-note" class="text-[10.5px] font-mono text-emerald-300 truncate">3リング · 3手目開始</span>
@@ -83,7 +83,7 @@
         </div>
 
         <!-- Row 2: Match Mode (Dedicated 1 Row: vs CPU / 2人対戦 / オンライン対戦) -->
-        <div class="home-mode-choice flex flex-col gap-1">
+        <div class="home-mode-choice flex flex-col gap-1" role="group" aria-labelledby="lbl-home-mode">
           <span id="lbl-home-mode" class="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400 truncate">対戦モード</span>
           <div class="grid grid-cols-3 gap-1.5 mech-well p-1 rounded-xl">
             <button id="btn-mode-cpu" data-home-mode="cpu" type="button" class="home-mode-btn home-seg-btn btn-seg seg-on-green py-2 pt-2.5 rounded-md text-xs font-bold truncate">vs CPU</button>
@@ -159,9 +159,9 @@
           <div id="online-status-note" role="status" aria-live="polite" class="text-[11px] font-mono text-emerald-300/85 text-center min-h-[1rem]"></div>
         </div>
 
-        <!-- Row 5: Player Side & Camera View -->
+        <!-- Separate rows: Player Side & Camera View -->
         <div id="home-bottom-options" class="grid grid-cols-2 gap-2">
-          <div id="home-side-group" class="flex flex-col gap-1">
+          <div id="home-side-group" class="flex flex-col gap-1" role="group" aria-labelledby="lbl-home-side">
             <span id="lbl-home-side" class="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400 truncate">手番</span>
             <div class="grid grid-cols-2 gap-1 mech-well p-1 rounded-xl">
               <button data-home-color="1" type="button" class="home-color-btn home-seg-btn btn-seg seg-on-white py-2 pt-2.5 rounded-md text-xs font-bold flex items-center justify-center gap-1 truncate">
@@ -174,7 +174,7 @@
               </button>
             </div>
           </div>
-          <div class="flex flex-col gap-1">
+          <div class="flex flex-col gap-1" role="group" aria-labelledby="lbl-home-view">
             <span id="lbl-home-view" class="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400 truncate">視点</span>
             <div class="grid grid-cols-2 gap-1 mech-well p-1 rounded-xl">
               <button id="btn-home-view-angled" data-home-view="angled" type="button" class="home-view-btn home-seg-btn btn-seg seg-on-green py-2 pt-2.5 rounded-md text-xs font-bold truncate">斜め上</button>
