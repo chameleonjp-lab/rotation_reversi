@@ -32,6 +32,7 @@ const hook=`
    compareSettled(){const old=resultReveal;const prev=this.pixelHash();resultReveal=null;renderResultSnapshot();resultReveal=old;return {prev,next:this.pixelHash()};},
    returnFromBoard(){setScreen('game');setScreen('result');return resultReveal;},
    hide(){setScreen('home');},
+   setTilt(value){state.targetTilt=value;renderResultSnapshot();},
  };
     })();`;
 files.set('assets/js/game.js',files.get('assets/js/game.js').replace('    })();',hook));
@@ -100,9 +101,30 @@ try{
  assert.equal(final.compare.prev,final.compare.next);
  assert.deepEqual(final.cues,[]);
  if(process.env.REVEAL_SCREENSHOT)await p.screenshot({path:process.env.REVEAL_SCREENSHOT});
+ // Result and the replay use a fixed top camera, independent of the match view.
+ const views=await p.evaluate(()=>{
+   const a=revealTest;
+   a.setTilt(0);const top=a.pixelHash();
+   a.setTilt(1);return {top,angledMatch:a.pixelHash()};
+ });
+ assert.equal(views.top,views.angledMatch);
  await p.emulateMedia({reducedMotion:'reduce'});
  const reduce=await p.evaluate(()=>{const a=revealTest;a.start(6,'full');a.unmute();const s=a.open();return {finished:s.finished,cues:a.cues()};});
  assert.equal(reduce.finished,true);assert.deepEqual(reduce.cues,['draw']);
+ await p.setViewportSize({width:402,height:655});
+ const board = p.locator('#result-snapshot-canvas');
+ const panel = p.locator('.result-panel');
+ const replay = p.locator('#btn-result-replay');
+ const shapes = await Promise.all([board.boundingBox(),panel.boundingBox()]);
+ assert.ok(shapes[0].width>=325 && shapes[1].height<=270, JSON.stringify(shapes));
+ assert.equal(await replay.getAttribute('aria-label'),'演出をもう一度見る');
+ await replay.click();
+ assert.equal(await replay.isVisible(),false);
+ assert.equal(await p.evaluate(()=>revealTest.isFinished()),false);
+ await p.waitForFunction(()=>revealTest.isFinished(),undefined,{timeout:6000});
+ assert.equal(await replay.isVisible(),true);
+ assert.equal(await p.evaluate(()=>revealTest.cues().filter(x=>x==='draw').length),2);
+ if(process.env.REVEAL_MOBILE_SHOT)await p.screenshot({path:process.env.REVEAL_MOBILE_SHOT});
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({results,emptyRings:empty.follows,finalFrameMatchesStatic:true,mute:true,reducedMotion:reduce,errors}));
+ console.log(JSON.stringify({results,emptyRings:empty.follows,finalFrameMatchesStatic:true,mute:true,reducedMotion:reduce,replay:true,topView:true,mobileSize:shapes,errors}));
 }finally{await browser.close();}

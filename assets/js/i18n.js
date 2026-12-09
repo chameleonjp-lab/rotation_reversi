@@ -1677,6 +1677,18 @@
         th: ["แชร์บน X", "บันทึกภาพ", "เปิดหน้าสร้างโพสต์ X", "บันทึกภาพแล้วแนบลงในโพสต์บน X"],
       };
 
+      const RESULT_REPLAY_TEXT = {
+        ja: "演出をもう一度見る", en: "Replay result animation", es: "Repetir animación del resultado",
+        pt: "Repetir animação do resultado", "zh-CN": "重播结算动画", fr: "Rejouer l’animation du résultat",
+        de: "Ergebnisanimation wiederholen", ko: "결과 연출 다시 보기", ru: "Повторить анимацию результата",
+        it: "Ripeti l’animazione del risultato", "zh-TW": "重播結算動畫", id: "Putar ulang animasi hasil",
+        tr: "Sonuç animasyonunu tekrar oynat", vi: "Phát lại hiệu ứng kết quả", th: "เล่นภาพเคลื่อนไหวผลอีกครั้ง"
+      };
+
+      function getResultReplayText() {
+        return RESULT_REPLAY_TEXT[currentLang] || RESULT_REPLAY_TEXT.en;
+      }
+
       function getShareText() {
         return SHARE_TEXT[currentLang] || SHARE_TEXT.en;
       }
@@ -1685,4 +1697,4 @@
         return I18N[currentLang] || I18N.ja;
       }
 
-export { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, T };
+export { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, getResultReplayText, T };
