@@ -4096,10 +4096,14 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const placeEnd = placements.length ? (placements.length - 1) * spacing + landDuration : 0;
         let end = placeEnd + 100;
         const spins = [];
+        const settledHold = 180;
         for (let ring = rings.length - 1; ring >= 0; ring--) {
           const duration = 330 + rings[ring].length * 10;
           spins.push({ring, start: end, duration});
           end += duration;
+          // Let each completed ring visibly return to the recorded final
+          // board before the next ring starts. The last ring settles into the result.
+          if (ring > 0) end += settledHold;
         }
         const reduceMotion = !manual && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (resultReplayButton) resultReplayButton.hidden = true;
@@ -4162,7 +4166,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         resultSnapshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         resultSnapshotCtx.clearRect(0, 0, size, size);
 
-        // Keep the match viewpoint and PCB theme, without directional guides.
+        // Keep the PCB theme in a fixed overhead view, without directional guides.
         applyOmegaBoardChassis(resultSnapshotCanvas.parentElement, resultSnapshotTime, isOmegaBattle());
         const cam = getCameraParams(size, 0);
         drawBoard3D(resultSnapshotCtx, cam, resultSnapshotTime, true);
@@ -4208,6 +4212,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             }
           }
           if (frame.spinIndex >= 0) plan.lastSpin = frame.spinIndex;
+        }
+        // Use the same renderer as the final snapshot at every completed
+        // circuit, rather than leaving the last interpolated frame on screen.
+        if (elapsed >= plan.placeEnd && frame.spinIndex < 0) {
+          drawSettledDiscs(resultSnapshotCtx, cam);
+          return;
         }
         // In an early-ended game some rings have no discs. A single PCB light
         // shows their circuit without pretending an empty square is occupied.

@@ -55,14 +55,23 @@ try{
    const a=window.revealTest,base=a.start(size,kind),plan=a.open();
    const cues0=a.at(0), first=a.frame(70),pre=a.frame(plan.placeEnd);
    const rhythm=[],frames=[];
+   const settle=[];
    for(const step of plan.spins){
      rhythm.push(a.at(step.start+10));
      frames.push(a.frame(step.start+step.duration*0.25));
+     const k=frames.length-1;
+     if(k<plan.spins.length-1){
+     const end=step.start+step.duration;
+     const expectedNext=plan.spins[k+1].start;
+     const cuesBefore=a.cues(), cuesAtEnd=a.at(end), hash=a.compareSettled();
+     const frame=a.frame(end+80);
+     settle.push({gap:expectedNext-end,cuesBefore,cuesAtEnd,hash,frame});
+     }
    }
    const almost=a.at(plan.end-1),done=a.at(plan.end),extra=a.at(plan.end+200);
-   return {base,plan,cues0,first,pre,rhythm,frames,almost,done,extra,actual:a.board(),resumed:a.returnFromBoard()};
+   return {base,plan,cues0,first,pre,rhythm,frames,settle,almost,done,extra,actual:a.board(),resumed:a.returnFromBoard()};
   },[size,kind]);
-  const {base,plan,cues0,first,pre,rhythm,frames,almost,done,extra,actual,resumed}=data;
+  const {base,plan,cues0,first,pre,rhythm,frames,settle,almost,done,extra,actual,resumed}=data;
   assert.deepEqual(base.cues,[]);
   assert.deepEqual(plan.rings[0].slice(0,3),[[0,0],[0,1],[0,2]]);
   assert.equal(plan.rings.flat().length,size*size);
@@ -75,6 +84,15 @@ try{
    assert.equal(frames[k].spinIndex,k);
    assert.equal(frames[k].pieces.length,settled.length);
    assert.equal(rhythm[k].filter(x=>x==='shift').length,k+1);
+  }
+    for(const stop of settle){
+   assert.ok(stop.gap>=160,'every completed circuit must visibly settle before the next starts');
+   assert.equal(stop.frame.spinIndex,-1);
+   assert.deepEqual(stop.frame.pieces.map(x=>[x.r,x.c,x.color]).sort(),
+     base.board.flatMap((row,r)=>row.flatMap((color,c)=>color?[[r,c,color]]:[])).sort());
+   assert.ok(stop.frame.pieces.every(x=>x.lift===0&&x.alpha===1));
+   assert.deepEqual(stop.cuesAtEnd,stop.cuesBefore);
+   assert.equal(stop.hash.prev,stop.hash.next,'parked canvas must match the final board pixel for pixel');
   }
   assert.ok(cues0.includes('place'));
   assert.ok(!almost.some(x=>['win','loss','draw'].includes(x)));
