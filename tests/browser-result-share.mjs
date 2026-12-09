@@ -88,6 +88,23 @@ try{
  assert.notEqual(await save.getAttribute('href'),first);
  assert.match(new URL(await post.getAttribute('href')).searchParams.get('text'),/18 \/ .*18/);
  await p.locator('#result-share-close').click();
+ // A browser that can export a Blob but throws when wrapping it in File
+ // must still get an image download and an enabled X composer.
+ await p.evaluate(()=>{window.savedFile=window.File;window.File=class {constructor(){throw new TypeError('File unsupported');}};});
+ await make('cpu','loss'); await mode('native'); await btn.click();
+ assert.equal(await dlg.isVisible(),true);
+ assert.match(await save.getAttribute('href'),/^blob:/);
+ await p.locator('#result-share-close').click();
+ await p.evaluate(()=>{window.File=window.savedFile;});
+ // If PNG conversion cannot complete, text and canonical URL still work.
+ await p.evaluate(()=>{window.savedToBlob=HTMLCanvasElement.prototype.toBlob;HTMLCanvasElement.prototype.toBlob=function(done){done(null);};});
+ await make('pvp','draw'); await btn.click();
+ assert.equal(await save.isVisible(),false);
+ assert.equal(await post.isVisible(),true);
+ assert.equal(new URL(await post.getAttribute('href')).searchParams.get('url'),'https://chameleonjp-lab.github.io/rotation_reversi/');
+ await p.locator('#result-share-close').click();
+ await p.evaluate(()=>{HTMLCanvasElement.prototype.toBlob=window.savedToBlob;});
+ await mode('fallback');
  const metrics=[];
  for(const [width,height] of [[320,420],[667,305],[402,700]]){
   await p.setViewportSize({width,height});
@@ -109,5 +126,5 @@ try{
   }
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log(JSON.stringify({formats:['image/png','native-share-stub','cancel','fallback-download','intent-not-opened','new-result'],layouts:metrics.length,errors,external}));
+ console.log(JSON.stringify({formats:['image/png','native-share-stub','cancel','fallback-download','intent-not-opened','new-result','file-unsupported','text-only-fallback'],layouts:metrics.length,errors,external}));
 }finally{await browser.close();}

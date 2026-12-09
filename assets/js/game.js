@@ -4128,7 +4128,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const gameUrl = document.querySelector('link[rel="canonical"]').href;
         const intent = new URL("https://x.com/intent/tweet");
         intent.search = new URLSearchParams({text, url: gameUrl});
-        const result = {text, gameUrl, file: null, imageUrl: null, intent: intent.href};
+        const result = {text, gameUrl, blob: null, file: null, imageUrl: null, intent: intent.href};
         shareResult = result;
 
         const enable = () => {
@@ -4176,8 +4176,14 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           if (note) ctx.fillText(note, width / 2, 985, 652);
           image.toBlob((blob) => {
             if (result !== shareResult) return;
-            if (blob) result.file = new File([blob], "rotation-reversi-result.png", {type: "image/png"});
-            enable();
+            result.blob = blob;
+            try {
+              if (blob && typeof File === "function") result.file = new File([blob], "rotation-reversi-result.png", {type: "image/png"});
+            } catch {
+              // Some embedded browsers support downloading a Blob but reject File construction.
+            } finally {
+              enable();
+            }
           }, "image/png");
         } catch {
           enable();
@@ -4203,12 +4209,16 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
         if (result !== shareResult || !resultShareDialog.isConnected) return;
         resultSharePost.href = result.intent;
-        if (result.file) {
-          result.imageUrl ??= URL.createObjectURL(result.file);
-          resultShareSave.href = result.imageUrl;
+        if (result.blob && typeof URL.createObjectURL === "function") {
+          try {
+            result.imageUrl ??= URL.createObjectURL(result.blob);
+            resultShareSave.href = result.imageUrl;
+          } catch {
+            // Keep the text post available if the image cannot be saved here.
+          }
         }
-        resultShareSave.hidden = !result.file;
-        resultShareHint.hidden = !result.file;
+        resultShareSave.hidden = !result.imageUrl;
+        resultShareHint.hidden = !result.imageUrl;
         if (!resultShareDialog.open) resultShareDialog.showModal();
       }
       resultShareButton.addEventListener("click", () => { void shareFinishedMatch(); });
