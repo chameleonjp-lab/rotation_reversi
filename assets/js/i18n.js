@@ -1540,8 +1540,32 @@
       function loadSavedLang() {
         try {
           const saved = localStorage.getItem(LANG_STORAGE_KEY);
-          if (saved && I18N[saved]) currentLang = saved;
-        } catch (e) {}
+          if (LANG_ORDER.some(({ code }) => code === saved)) {
+            currentLang = saved;
+            return;
+          }
+        } catch (e) { /* Use the browser preference if storage is unavailable. */ }
+
+        for (const preference of [...(navigator.languages || []), navigator.language]) {
+          if (!preference) continue;
+          let locale;
+          try {
+            locale = new Intl.Locale(preference);
+          } catch (e) {
+            continue;
+          }
+          let code = locale.language;
+          if (code === "zh") {
+            const traditional = locale.script === "Hant" ||
+              (locale.script !== "Hans" && ["TW", "HK", "MO"].includes(locale.region));
+            code = traditional ? "zh-TW" : "zh-CN";
+          }
+          if (LANG_ORDER.some((item) => item.code === code)) {
+            currentLang = code;
+            return;
+          }
+        }
+        currentLang = "ja";
       }
 
       function saveLang(code) {
