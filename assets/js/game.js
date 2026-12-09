@@ -5576,8 +5576,6 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setText("btn-online-create", t.createRoom);
         if (elOnlineRoomInput) elOnlineRoomInput.placeholder = t.roomIdPlaceholder;
         setText("btn-online-join", t.joinRoom);
-        setText("lbl-online-random", t.randomIdLabel);
-        setText("btn-online-refresh", t.refreshId);
         setText("online-color-title", t.onlinePickColorTitle);
         setText("online-pick-black-lbl", t.sideBlack);
         setText("online-pick-white-lbl", t.sideWhite);
@@ -5866,7 +5864,10 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         AudioFX.playTap();
         spawnRippleFromElement(b, "rgba(16, 185, 129, 0.3)");
         syncHomeUI();
-        if (state.mode === "online") updateCloudLabels();
+        if (state.mode === "online") {
+          if (remoteState?.status === "waiting") modalShow(modalOnlineWait, true);
+          updateCloudLabels();
+        }
       }));
       homeRotBtns.forEach((b) => b.addEventListener("click", () => {
         state.rotationMode = b.dataset.homeRot;
