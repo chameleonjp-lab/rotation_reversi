@@ -3672,6 +3672,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         if (legal.length === 0) return null;
         if (legal.length === 1) return legal[0];
         const size = BOARD_SIZE;
+        // The Worker starts at 8×8 before constructing its geometry.
+        if (NEXT_CW.length === 0) buildBoardGeometry(size);
         const T = getBetaTables(size);
         const noiseScale = 44;
         const cornerW = 18;
