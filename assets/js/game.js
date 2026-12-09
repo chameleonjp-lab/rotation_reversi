@@ -1569,6 +1569,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       const resultSnapshotCanvas = document.getElementById("result-snapshot-canvas");
       const resultSnapshotCtx = resultSnapshotCanvas.getContext("2d");
       let resultSnapshotTime = 0;
+      let resultReveal = null;
 
       // Home controls
       const homeBtnLang = document.getElementById("home-btn-lang");
@@ -2120,7 +2121,10 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function setScreen(nextScreen) {
-        if (state.screen === "result" && nextScreen !== "result") clearResultShare();
+        if (state.screen === "result" && nextScreen !== "result") {
+          clearResultShare();
+          if (resultReveal) resultReveal.finished = true;
+        }
         state.screen = nextScreen;
         if (AudioFX.bgmEnabled && AudioFX.ctx && AudioFX.ctx.state === "running") AudioFX.startBgmIfEnabled();
         document.body.classList.toggle("home-active", nextScreen === "home");
@@ -2134,7 +2138,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           requestAnimationFrame(resizeCanvas);
         } else if (nextScreen === "result") {
           resultSnapshotTime = performance.now();
-          renderResultSnapshot();
+          beginResultReveal(resultSnapshotTime);
+          renderResultSnapshot(resultSnapshotTime, true);
           prepareResultShare();
         } else if (nextScreen === "home" && state.pendingUnlockAnim) {
           const pending = state.pendingUnlockAnim;
@@ -3914,8 +3919,6 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           }
         }
         AudioFX.stopBgm();
-        if (black === white) AudioFX.playDraw();
-        else AudioFX.playWin(playerWon);
         populateResultData();
         const tEnd = T();
         elResultWaitTitle.textContent = black > white
@@ -4076,19 +4079,128 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       }
 
-      function renderResultSnapshot() {
+      function resultBoardKey() {
+        return state.board.map(row => row.join("")).join("/") + ":" + state.moveCount;
+      }
+
+      function beginResultReveal(now) {
+        if (!state.gameOver || resultReveal) return;
+        const rings = RINGS.map(ring => ring.slice());
+        // Traverse the same clockwise rings used by the board rules, outside in.
+        // Skip empty squares without creating extra discs (e.g. a disconnect).
+        const placements = rings.flatMap((ring, layer) => ring.flatMap(([r, c], position) =>
+          state.board[r][c] === EMPTY ? [] : [{r, c, color: state.board[r][c], layer, position}]));
+        const spacing = Math.max(14, Math.min(44, 1120 / Math.max(1, placements.length - 1)));
+        const landDuration = 140;
+        const placeEnd = placements.length ? (placements.length - 1) * spacing + landDuration : 0;
+        let end = placeEnd + 100;
+        const spins = [];
+        for (let ring = rings.length - 1; ring >= 0; ring--) {
+          const duration = 330 + rings[ring].length * 10;
+          spins.push({ring, start: end, duration});
+          end += duration;
+        }
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        resultReveal = {rings, placements, spacing, landDuration, placeEnd, spins, start: now,
+          end: reduceMotion ? 0 : end, key: resultBoardKey(), finished: false, lastPlaced: 0,
+          lastSoundAt: -Infinity, lastSpin: -1};
+      }
+
+      function getResultRevealFrame(plan, elapsed) {
+        const spinIndex = plan.spins.findIndex(step => elapsed >= step.start && elapsed < step.start + step.duration);
+        const spin = plan.spins[spinIndex];
+        const phase = spin ? (elapsed - spin.start) / spin.duration : 0;
+        const ease = (t) => t * t * (3 - 2 * t);
+        // One complete circuit. Interpolate only between adjacent squares,
+        // so the rotating discs never cut diagonally across a corner.
+        const offset = spin ? ease(phase) * plan.rings[spin.ring].length : 0;
+        const pieces = [];
+        for (let i = 0; i < plan.placements.length; i++) {
+          const item = plan.placements[i];
+          const age = elapsed - i * plan.spacing;
+          if (age < 0) break;
+          const landing = Math.min(1, age / plan.landDuration);
+          let {r, c} = item;
+          if (spin?.ring === item.layer) {
+            const ring = plan.rings[item.layer];
+            const pos = item.position + offset;
+            const prev = Math.floor(pos);
+            const blend = pos - prev;
+            const [r0, c0] = ring[prev % ring.length], [r1, c1] = ring[(prev + 1) % ring.length];
+            r = r0 + (r1 - r0) * blend;
+            c = c0 + (c1 - c0) * blend;
+          }
+          pieces.push({r, c, color: item.color, lift: 0.6 * (1 - ease(landing)),
+            alpha: Math.min(1, 0.32 + landing * 2)});
+        }
+        return {pieces, spinIndex};
+      }
+
+      function playResultEnding() {
+        if (!AudioFX.enabled || document.hidden) return;
+        const {black, white} = countDiscs(state.board);
+        const winner = state.mode === "online" && remoteState?.status === "finished" && remoteState.endedReason !== "board"
+          ? remoteState.winner : black === white ? 0 : black > white ? BLACK : WHITE;
+        if (winner !== BLACK && winner !== WHITE) AudioFX.playDraw();
+        else AudioFX.playWin(state.mode === "pvp" ||
+          winner === (state.mode === "online" ? state.online.myColor : state.playerColor));
+      }
+
+      function renderResultSnapshot(now = performance.now(), playSound = false) {
         const rect = resultSnapshotCanvas.getBoundingClientRect();
         const size = Math.floor(Math.min(rect.width, rect.height));
         if (size <= 0) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        resultSnapshotCanvas.width = resultSnapshotCanvas.height = Math.floor(size * dpr);
+        const pixels = Math.floor(size * dpr);
+        if (resultSnapshotCanvas.width !== pixels || resultSnapshotCanvas.height !== pixels) {
+          resultSnapshotCanvas.width = resultSnapshotCanvas.height = pixels;
+        }
         resultSnapshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        resultSnapshotCtx.clearRect(0, 0, size, size);
 
-        // Keep the match viewpoint and PCB theme, without live guides or animation.
+        // Keep the match viewpoint and PCB theme, without directional guides.
         applyOmegaBoardChassis(resultSnapshotCanvas.parentElement, resultSnapshotTime, isOmegaBattle());
         const cam = getCameraParams(size, state.targetTilt);
         drawBoard3D(resultSnapshotCtx, cam, resultSnapshotTime, true);
-        drawSettledDiscs(resultSnapshotCtx, cam);
+        const plan = resultReveal;
+        if (!plan || plan.finished) {
+          drawSettledDiscs(resultSnapshotCtx, cam);
+          return;
+        }
+        if (resultBoardKey() !== plan.key) {
+          plan.finished = true;
+          drawSettledDiscs(resultSnapshotCtx, cam);
+          return;
+        }
+        const elapsed = Math.max(0, now - plan.start);
+        if (elapsed >= plan.end) {
+          drawSettledDiscs(resultSnapshotCtx, cam);
+          if (playSound) {
+            plan.finished = true;
+            playResultEnding();
+          }
+          return;
+        }
+        const frame = getResultRevealFrame(plan, elapsed);
+        // Group very rapid placements so the existing SE does not stack
+        // dozens of voices on a 10×10 board. Never queue sounds from missed frames.
+        if (playSound) {
+          if (AudioFX.enabled && !document.hidden) {
+            if (frame.spinIndex >= 0 && frame.spinIndex !== plan.lastSpin) AudioFX.playShift();
+            if (elapsed < plan.placeEnd && frame.pieces.length > plan.lastPlaced &&
+                elapsed - plan.lastSoundAt >= 46) {
+              AudioFX.playPlace();
+              plan.lastSoundAt = elapsed;
+              plan.lastPlaced = frame.pieces.length;
+            }
+          }
+          if (frame.spinIndex >= 0) plan.lastSpin = frame.spinIndex;
+        }
+        frame.pieces.sort((a, b) => a.r - b.r || a.c - b.c);
+        for (const piece of frame.pieces) {
+          const {bx, by} = cellCenter(piece.r, piece.c);
+          drawDisc3D(resultSnapshotCtx, bx, by, piece.lift * getCellUnit(), piece.color, cam, 1, 1, piece.alpha);
+        }
       }
 
       const resultShareButton = document.getElementById("btn-result-share");
@@ -4288,6 +4400,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function startNewMatch() {
+        resultReveal = null;
         state.sessionId++;
         state.cpuUndoHistory.length = 0;
         state.cpuUndoCount = 0;
@@ -5746,6 +5859,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         renderAmbient(now);
         renderHomeEmblem(now);
         renderGameBoard(now);
+        if (state.screen === "result" && resultReveal && !resultReveal.finished) renderResultSnapshot(now, true);
         rafId = requestAnimationFrame(tick);
       }
 
@@ -6402,6 +6516,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       }
       function applyCloudBoard(s, open = false) {
+        if (s.matchId !== renderedMatch) resultReveal = null;
         state.sessionId++;
         state.anim = null; pendingSnapshot = null;
         renderedMatch = s.matchId;

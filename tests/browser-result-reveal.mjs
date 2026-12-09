@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const paths=['index.html','assets/css/game.css','assets/css/utilities.css','assets/js/game.js','assets/js/i18n.js','assets/js/online-client.js','assets/js/online-config.js','assets/workers/cpu.js'];
+const files=new Map(await Promise.all(paths.map(async f=>[f,await readFile(f,'utf8')])));
+const hook=`
+ let cues=[];
+ AudioFX.playPlace=()=>cues.push('place');
+ AudioFX.playShift=()=>cues.push('shift');
+ AudioFX.playWin=win=>cues.push(win?'win':'loss');
+ AudioFX.playDraw=()=>cues.push('draw');
+ window.revealTest={
+   start(n,kind){
+      cues=[];
+      Object.assign(state,{mode:'pvp',boardSize:n,viewMode:'top',rotationMode:'ccw'});
+      startNewMatch();
+      state.board=Array.from({length:n},(_,r)=>Array.from({length:n},(_,c)=>kind==='sparse'&&(r+c)%3===0 ? EMPTY : 1+((c%2)^(r%2))));
+      state.moveCount=n*n-4;
+      // Simulate a normal finished position, including the legal engine's terminal branch.
+      if(kind==='sparse'){state.gameOver=true;populateResultData();}else{advanceTurn();}
+      return {board:cloneBoard(state.board),cues:[...cues]};
+   },
+   open(){setScreen('result');return resultReveal;},
+   frame(ms){return getResultRevealFrame(resultReveal,ms);},
+   at(ms){ renderResultSnapshot(resultReveal.start+ms,true);return [...cues]; },
+   board(){return cloneBoard(state.board);},
+   cues(){return [...cues];},
+   returnFromBoard(){setScreen('game');setScreen('result');return resultReveal;},
+   hide(){setScreen('home');},
+ };
+    })();`;
+files.set('assets/js/game.js',files.get('assets/js/game.js').replace('    })();',hook));
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE});
+const base='https://rotation-reveal.test';
+try{
+ const ctx=await browser.newContext({viewport:{width:402,height:700},serviceWorkers:'block'});
+ await ctx.route('**/*',r=>{
+  const u=new URL(r.request().url()),name=u.pathname.slice(1)||'index.html';
+  assert.equal(u.origin,base);
+  return r.fulfill({contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html',body:files.get(name)||''});
+ });
+ const p=await ctx.newPage(),errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ await p.goto(base);
+ await p.waitForFunction(()=>!!window.revealTest);
+ const results=[];
+ for(const [size,kind] of [[6,'full'],[8,'sparse'],[10,'full']]){
+  const data=await p.evaluate(([size,kind])=>{
+   const a=window.revealTest,base=a.start(size,kind),plan=a.open();
+   const cues0=a.at(0), first=a.frame(70),pre=a.frame(plan.placeEnd);
+   const rhythm=[],frames=[];
+   for(const step of plan.spins){
+     rhythm.push(a.at(step.start+10));
+     frames.push(a.frame(step.start+step.duration*0.25));
+   }
+   const almost=a.at(plan.end-1),done=a.at(plan.end),extra=a.at(plan.end+200);
+   return {base,plan,cues0,first,pre,rhythm,frames,almost,done,extra,actual:a.board(),resumed:a.returnFromBoard()};
+  },[size,kind]);
+  const {base,plan,cues0,first,pre,rhythm,frames,almost,done,extra,actual,resumed}=data;
+  assert.deepEqual(base.cues,[]);
+  assert.deepEqual(plan.rings[0].slice(0,3),[[0,0],[0,1],[0,2]]);
+  assert.equal(plan.rings.flat().length,size*size);
+  assert.equal(new Set(plan.rings.flat().map(a=>a.join(','))).size,size*size);
+  assert.deepEqual(plan.spins.map(x=>x.ring),Array.from({length:size/2},(_,k)=>size/2-1-k));
+  assert.ok(first.pieces.length>0&&first.pieces.length<plan.placements.length);
+  assert.equal(pre.pieces.length,base.board.flat().filter(Boolean).length);
+  const settled=pre.pieces.map(x=>[x.r,x.c,x.color]).sort();
+  for(let k=0;k<frames.length;k++){
+   assert.equal(frames[k].spinIndex,k);
+   assert.equal(frames[k].pieces.length,settled.length);
+   assert.equal(rhythm[k].filter(x=>x==='shift').length,k+1);
+  }
+  assert.ok(cues0.includes('place'));
+  assert.ok(!almost.some(x=>['win','loss','draw'].includes(x)));
+  assert.ok(['win','loss','draw'].includes(done.at(-1)));
+  assert.deepEqual(extra,done);
+  assert.deepEqual(actual,base.board);
+  assert.equal(resumed.finished,true);
+  results.push({size,kind,rings:plan.spins.length,duration:plan.end,ending:done.at(-1)});
+ }
+ await p.emulateMedia({reducedMotion:'reduce'});
+ const reduce=await p.evaluate(()=>{const a=revealTest;a.start(6,'full');const s=a.open();return {finished:s.finished,cues:a.cues()};});
+ assert.equal(reduce.finished,true);assert.deepEqual(reduce.cues,['draw']);
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({results,reducedMotion:reduce,errors}));
+}finally{await browser.close();}
