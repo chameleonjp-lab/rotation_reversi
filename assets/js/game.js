@@ -4093,24 +4093,27 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         // Skip empty squares without creating extra discs (e.g. a disconnect).
         const placements = rings.flatMap((ring, layer) => ring.flatMap(([r, c], position) =>
           state.board[r][c] === EMPTY ? [] : [{r, c, color: state.board[r][c], layer, position}]));
-        const spacing = Math.max(14, Math.min(44, 1120 / Math.max(1, placements.length - 1)));
+        // Keep the result automatic with reduced motion too. Reveal groups of
+        // stationary discs, then mark each stationary ring instead of moving it.
+        const reduceMotion = !manual && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const placementGroup = reduceMotion ? Math.max(1, Math.ceil(placements.length / 8)) : 1;
+        const spacing = reduceMotion ? 95 : Math.max(14, Math.min(44, 1120 / Math.max(1, placements.length - 1)));
         const landDuration = 140;
-        const placeEnd = placements.length ? (placements.length - 1) * spacing + landDuration : 0;
+        const placeEnd = placements.length ? Math.floor((placements.length - 1) / placementGroup) * spacing + landDuration : 0;
         let end = placeEnd + 100;
         const spins = [];
         const settledHold = 180;
         for (let ring = rings.length - 1; ring >= 0; ring--) {
-          const duration = 330 + rings[ring].length * 10;
+          const duration = reduceMotion ? 210 : 330 + rings[ring].length * 10;
           spins.push({ring, start: end, duration});
           end += duration;
           // Let each completed ring visibly return to the recorded final
           // board before the next ring starts. The last ring settles into the result.
           if (ring > 0) end += settledHold;
         }
-        const reduceMotion = !manual && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (resultReplayButton) resultReplayButton.hidden = true;
-        resultReveal = {rings, placements, spacing, landDuration, placeEnd, spins, start: now,
-          end: reduceMotion ? 0 : end, key: resultBoardKey(), finished: false, started: false, pausedAt: null, lastPlaced: 0,
+        resultReveal = {rings, placements, placementGroup, spacing, landDuration, placeEnd, spins, reduceMotion, start: now,
+          end, key: resultBoardKey(), finished: false, started: false, pausedAt: null, lastPlaced: 0,
           lastSoundAt: -Infinity, lastSpin: -1};
       }
 
@@ -4121,7 +4124,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const ease = (t) => t * t * (3 - 2 * t);
         // One complete circuit. Interpolate only between adjacent squares,
         // so the rotating discs never cut diagonally across a corner.
-        const offset = spin ? ease(phase) * plan.rings[spin.ring].length : 0;
+        const offset = spin && !plan.reduceMotion ? ease(phase) * plan.rings[spin.ring].length : 0;
         const nextPosition = (ring, pos) => {
           const prev = Math.floor(pos), blend = pos - prev;
           const [r0, c0] = ring[prev % ring.length], [r1, c1] = ring[(prev + 1) % ring.length];
@@ -4131,9 +4134,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         let occupiedSpin = false;
         for (let i = 0; i < plan.placements.length; i++) {
           const item = plan.placements[i];
-          const age = elapsed - i * plan.spacing;
+          const age = elapsed - Math.floor(i / plan.placementGroup) * plan.spacing;
           if (age < 0) break;
-          const landing = Math.min(1, age / plan.landDuration);
+          const landing = plan.reduceMotion ? 1 : Math.min(1, age / plan.landDuration);
           let {r, c} = item;
           if (spin?.ring === item.layer) {
             ({r, c} = nextPosition(plan.rings[item.layer], item.position + offset));
@@ -4142,8 +4145,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           pieces.push({r, c, color: item.color, lift: 0.6 * (1 - ease(landing)),
             alpha: Math.min(1, 0.32 + landing * 2)});
         }
-        return {pieces, spinIndex, emptyRingMarker: spin && !occupiedSpin
-          ? nextPosition(plan.rings[spin.ring], offset) : null};
+        return {pieces, spinIndex, staticRing: plan.reduceMotion && spin ? spin.ring : null,
+          emptyRingMarker: spin && !plan.reduceMotion && !occupiedSpin
+            ? nextPosition(plan.rings[spin.ring], offset) : null};
       }
 
       function playResultEnding() {
@@ -4250,6 +4254,21 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         for (const piece of frame.pieces) {
           const {bx, by} = cellCenter(piece.r, piece.c);
           drawDisc3D(resultSnapshotCtx, bx, by, piece.lift * getCellUnit(), piece.color, cam, 1, 1, piece.alpha);
+        }
+        if (frame.staticRing !== null) {
+          // The overhead camera makes the ring's projected bounds rectangular.
+          const ring = plan.rings[frame.staticRing];
+          const [r1, c1] = ring[Math.floor(ring.length / 2)];
+          const first = cellCenter(...ring[0]);
+          const last = cellCenter(r1, c1);
+          const pad = getCellUnit() * 0.42;
+          const a = project3D(first.bx - pad, first.by - pad, 0, cam);
+          const b = project3D(last.bx + pad, last.by + pad, 0, cam);
+          resultSnapshotCtx.save();
+          resultSnapshotCtx.strokeStyle = "rgba(251, 191, 36, 0.58)";
+          resultSnapshotCtx.lineWidth = 2;
+          resultSnapshotCtx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+          resultSnapshotCtx.restore();
         }
       }
 

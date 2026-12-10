@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const playwright=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const engine=process.env.REVEAL_ENGINE||'chromium';
 const paths=['index.html','assets/css/game.css','assets/css/utilities.css','assets/js/game.js','assets/js/i18n.js','assets/js/online-client.js','assets/js/online-config.js','assets/workers/cpu.js'];
 const files=new Map(await Promise.all(paths.map(async f=>[f,await readFile(f,'utf8')])));
 const hook=`
@@ -119,7 +120,7 @@ const hook=`
  };
     })();`;
 files.set('assets/js/game.js',files.get('assets/js/game.js').replace('    })();',hook));
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE});
+const browser=await playwright[engine].launch(engine==='chromium'?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{});
 const base='https://rotation-reveal.test';
 try{
  const ctx=await browser.newContext({viewport:{width:402,height:700},serviceWorkers:'block'});
@@ -152,7 +153,7 @@ try{
    const played=await p.evaluate(()=>revealTest.completeCurrent());
    assert.equal(played.finished,true);
    assert.equal(played.cues.filter(c=>c==='win').length,1);
-   if(reducedMotion==='reduce')assert.deepEqual(played.cues,['win']);
+   if(reducedMotion==='reduce')assert.equal(played.cues.at(-1),'win');
  }
  await p.emulateMedia({reducedMotion:'no-preference'});
  const hiddenRules=await p.evaluate(()=>revealTest.rulesClosedWhileHidden());
@@ -249,8 +250,16 @@ try{
  });
  assert.equal(views.top,views.angledMatch);
  await p.emulateMedia({reducedMotion:'reduce'});
- const reduce=await p.evaluate(()=>{const a=revealTest;a.start(6,'full');a.unmute();const s=a.open();return {finished:s.finished,cues:a.cues()};});
- assert.equal(reduce.finished,true);assert.deepEqual(reduce.cues,['draw']);
+ const reduce=await p.evaluate(()=>{const a=revealTest;a.start(6,'full');a.unmute();const s=a.open();return {finished:s.finished,end:s.end,first:a.pixelHash(),plan:s};});
+ assert.equal(reduce.finished,false,'Reduce Motion must not require a replay click');
+ assert.ok(reduce.end>0,'there must be an automatic sequence in reduced motion');
+ assert.equal(await p.locator('#btn-result-replay').isVisible(),false);
+ const lowMotion=await p.evaluate(({landDuration,spins})=>[revealTest.frame(90),revealTest.frame(spins[0].start+spins[0].duration*0.33)],reduce.plan);
+ assert.ok(lowMotion[0].pieces.length>0&&lowMotion[0].pieces.length<36);
+ assert.ok(lowMotion.flatMap(frame=>frame.pieces).every(piece=>Number.isInteger(piece.r)&&Number.isInteger(piece.c)&&piece.lift===0&&piece.alpha===1));
+ await p.waitForFunction(()=>revealTest.isFinished(),undefined,{timeout:reduce.end+3000});
+ assert.notEqual(await p.evaluate(()=>revealTest.pixelHash()),reduce.first);
+ assert.equal(await p.evaluate(()=>revealTest.cues().filter(x=>x==='draw').length),1);
  await p.setViewportSize({width:402,height:655});
  const board = p.locator('#result-snapshot-canvas');
  const panel = p.locator('.result-panel');
