@@ -4138,7 +4138,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           if (age < 0) break;
           const landing = plan.reduceMotion ? 1 : Math.min(1, age / plan.landDuration);
           let {r, c} = item;
-          if (spin?.ring === item.layer) {
+          if (!plan.reduceMotion && spin?.ring === item.layer) {
             ({r, c} = nextPosition(plan.rings[item.layer], item.position + offset));
             occupiedSpin = true;
           }
@@ -4164,10 +4164,14 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         return !document.hidden && modalRules.classList.contains("hidden");
       }
 
-      function syncResultRevealVisibility(now) {
+      function syncResultRevealVisibility(now, presenting) {
         const plan = resultReveal;
         if (state.screen !== "result" || !plan?.started || plan.finished) return;
-        if (!canPresentResultReveal()) plan.pausedAt ??= now;
+        if (presenting === undefined) {
+          const rect = resultSnapshotCanvas.getBoundingClientRect();
+          presenting = rect.width >= 1 && rect.height >= 1 && canPresentResultReveal();
+        }
+        if (!presenting) plan.pausedAt ??= now;
         else if (plan.pausedAt !== null) {
           plan.start += Math.max(0, now - plan.pausedAt);
           plan.pausedAt = null;
@@ -4177,7 +4181,10 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       function renderResultSnapshot(now = performance.now(), playSound = false) {
         const rect = resultSnapshotCanvas.getBoundingClientRect();
         const size = Math.floor(Math.min(rect.width, rect.height));
-        if (size <= 0) return;
+        if (size <= 0) {
+          if (playSound) syncResultRevealVisibility(now, false);
+          return;
+        }
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const pixels = Math.floor(size * dpr);
         if (resultSnapshotCanvas.width !== pixels || resultSnapshotCanvas.height !== pixels) {
@@ -4205,15 +4212,16 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         // Do not spend the opening animation while the result canvas is
         // still hidden, before the canvas has a drawable size, or while
         // the player is reading the rules over a finished online match.
-        if (!plan.started && playSound && canPresentResultReveal()) {
+        const presenting = playSound && canPresentResultReveal();
+        if (!plan.started && presenting) {
           plan.start = now;
           plan.started = true;
         }
-        if (playSound) syncResultRevealVisibility(now);
+        if (playSound) syncResultRevealVisibility(now, presenting);
         const elapsed = plan.started ? Math.max(0, (plan.pausedAt ?? now) - plan.start) : 0;
         if (elapsed >= plan.end) {
           drawSettledDiscs(resultSnapshotCtx, cam);
-          if (playSound && canPresentResultReveal()) {
+          if (presenting) {
             plan.finished = true;
             if (resultReplayButton) resultReplayButton.hidden = false;
             playResultEnding();
@@ -4223,7 +4231,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const frame = getResultRevealFrame(plan, elapsed);
         // Group very rapid placements so the existing SE does not stack
         // dozens of voices on a 10×10 board. Never queue sounds from missed frames.
-        if (playSound && canPresentResultReveal()) {
+        if (presenting) {
           if (AudioFX.enabled) {
             if (frame.spinIndex >= 0 && frame.spinIndex !== plan.lastSpin) AudioFX.playShift();
             if (elapsed < plan.placeEnd && frame.pieces.length > plan.lastPlaced &&

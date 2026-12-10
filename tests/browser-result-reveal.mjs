@@ -4,6 +4,7 @@ const playwright=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const engine=process.env.REVEAL_ENGINE||'chromium';
 const paths=['index.html','assets/css/game.css','assets/css/utilities.css','assets/js/game.js','assets/js/i18n.js','assets/js/online-client.js','assets/js/online-config.js','assets/workers/cpu.js'];
 const files=new Map(await Promise.all(paths.map(async f=>[f,await readFile(f,'utf8')])));
+const versionedScript=files.get('index.html').match(/src="([^"]*game\.js[^"]*)"/)?.[1];
 const hook=`
  let cues=[];
  AudioFX.playPlace=()=>cues.push('place');
@@ -115,6 +116,24 @@ const hook=`
        return {before,whileHidden,resumed,final:this.cues()};
      } finally { delete document.hidden; }
    },
+   pauseAcrossCanvasResize(){
+     this.start(6,'full'); this.unmute(); const plan=this.open(), start=plan.start;
+     this.at(75);
+     resultSnapshotCanvas.style.display='none';
+     try { renderResultSnapshot(start+75,true); }
+     finally { resultSnapshotCanvas.style.removeProperty('display'); }
+     renderResultSnapshot(start+plan.end+200,true);
+     return {paused:!plan.finished&&plan.start>start,cues:[...cues]};
+   },
+   liveInput(){
+     if(state.screen!=='game'||state.busy||state.gameOver)return null;
+     const m=getLegalMoves(state.board,state.turn)[0];
+     if(!m)return null;
+     const {bx,by}=cellCenter(m.r,m.c),p=project3D(bx,by,0,getCameraParams()),r=canvas.getBoundingClientRect();
+     return {point:[r.left+p.x,r.top+p.y],moves:state.moveCount};
+   },
+   diagnostic(){return {screen:state.screen,busy:state.busy,over:state.gameOver,hidden:document.hidden,rules:!modalRules.classList.contains("hidden"),box:resultSnapshotCanvas.getBoundingClientRect().toJSON(),plan:resultReveal?.started,anim:state.anim?.type};},
+   resultMeta(){return resultReveal&&{started:resultReveal.started,finished:resultReveal.finished,reduceMotion:resultReveal.reduceMotion};},
    hide(){setScreen('home');},
    setTilt(value){state.targetTilt=value;renderResultSnapshot();},
  };
@@ -136,12 +155,12 @@ try{
 
  for(const [mode,size] of [['cpu',6],['pvp',8],['pvp',10]]){
    assert.equal(await p.evaluate(([mode,size])=>revealTest.finalLocalMove(mode,size),[mode,size]),true);
-   await p.waitForFunction(()=>revealTest.hasStarted(),null,{timeout:2200});
+   await p.waitForFunction(()=>revealTest.hasStarted(),null,{timeout:6500,polling:30}).catch(async error=>{console.error({mode,size,diagnostic:await p.evaluate(()=>revealTest.diagnostic()),errors});throw error;});
    assert.equal(await p.locator('#btn-result-replay').isVisible(),false);
  }
  const online=await p.evaluate(()=>revealTest.finalOnline(6));
  assert.deepEqual(online,{screen:'result',unchanged:true,inspectionPreserved:true,restarted:true});
- await p.waitForFunction(()=>revealTest.hasStarted());
+ await p.waitForFunction(()=>revealTest.hasStarted(),null,{polling:30});
 
  for (const reducedMotion of ['no-preference','reduce']) {
    await p.emulateMedia({reducedMotion});
@@ -149,7 +168,7 @@ try{
    assert.deepEqual(blocked,{screen:'result',rules:true,started:false,finished:false,samePlan:true,cues:[]},
      'online finish must not consume cues or animation under the rules dialog');
    await p.locator('#btn-close-rules').click();
-   await p.waitForFunction(()=>revealTest.hasStarted());
+   await p.waitForFunction(()=>revealTest.hasStarted(),null,{polling:30});
    const played=await p.evaluate(()=>revealTest.completeCurrent());
    assert.equal(played.finished,true);
    assert.equal(played.cues.filter(c=>c==='win').length,1);
@@ -160,7 +179,7 @@ try{
  assert.deepEqual(hiddenRules.pending,{screen:'result',rules:true,started:false,finished:false,samePlan:true,cues:[]});
  assert.deepEqual({closed:hiddenRules.closed,started:hiddenRules.started,finished:hiddenRules.finished,cues:hiddenRules.cues},
    {closed:true,started:false,finished:false,cues:[]},'closing the dialog while hidden does not consume the reveal');
- await p.waitForFunction(()=>revealTest.hasStarted());
+ await p.waitForFunction(()=>revealTest.hasStarted(),null,{polling:30});
  assert.equal((await p.evaluate(()=>revealTest.completeCurrent())).cues.filter(c=>c==='win').length,1);
 
  const paused=await p.evaluate(()=>revealTest.pauseAcrossAppSwitch());
@@ -171,6 +190,10 @@ try{
  assert.equal(paused.resumed.cues.includes('draw'),false);
  assert.equal(paused.final.filter(x=>x==='shift').length,1);
  assert.equal(paused.final.filter(x=>x==='draw').length,1);
+ const canvasResumed=await p.evaluate(()=>revealTest.pauseAcrossCanvasResize());
+ assert.equal(canvasResumed.paused,true,'a transient non-drawable board must not consume a reveal');
+ assert.equal(canvasResumed.cues.some(c=>['win','loss','draw'].includes(c)),false);
+ assert.notEqual(versionedScript,'./assets/js/game.js?v=auto-result-reveal-20261210','do not reuse the old browser cache key');
  const results=[];
  for(const [size,kind] of [[6,'full'],[8,'sparse'],[10,'full']]){
   const data=await p.evaluate(([size,kind])=>{
@@ -236,7 +259,7 @@ try{
  assert.deepEqual(empty.cue,['place']);
  const live=await p.evaluate(()=>{const a=revealTest;a.start(6,'full');a.mute();const plan=a.open();return {first:a.pixelHash(),duration:plan.end};});
  const snap=await p.evaluate(()=>revealTest.pixelHash());
- await p.waitForFunction(()=>revealTest.isFinished(),undefined,{timeout:live.duration+3000});
+ await p.waitForFunction(()=>revealTest.isFinished(),undefined,{timeout:live.duration+3000,polling:30});
  const final=await p.evaluate(()=>({compare:revealTest.compareSettled(),cues:revealTest.cues()}));
  assert.notEqual(live.first,final.compare.prev);
  assert.equal(final.compare.prev,final.compare.next);
@@ -254,10 +277,10 @@ try{
  assert.equal(reduce.finished,false,'Reduce Motion must not require a replay click');
  assert.ok(reduce.end>0,'there must be an automatic sequence in reduced motion');
  assert.equal(await p.locator('#btn-result-replay').isVisible(),false);
- const lowMotion=await p.evaluate(({landDuration,spins})=>[revealTest.frame(90),revealTest.frame(spins[0].start+spins[0].duration*0.33)],reduce.plan);
+ const lowMotion=await p.evaluate(({spins})=>[revealTest.frame(90),revealTest.frame(spins[0].start+spins[0].duration*0.33)],reduce.plan);
  assert.ok(lowMotion[0].pieces.length>0&&lowMotion[0].pieces.length<36);
  assert.ok(lowMotion.flatMap(frame=>frame.pieces).every(piece=>Number.isInteger(piece.r)&&Number.isInteger(piece.c)&&piece.lift===0&&piece.alpha===1));
- await p.waitForFunction(()=>revealTest.isFinished(),undefined,{timeout:reduce.end+3000});
+ await p.waitForFunction(()=>revealTest.isFinished(),undefined,{timeout:reduce.end+3000,polling:30});
  assert.notEqual(await p.evaluate(()=>revealTest.pixelHash()),reduce.first);
  assert.equal(await p.evaluate(()=>revealTest.cues().filter(x=>x==='draw').length),1);
  await p.setViewportSize({width:402,height:655});
@@ -270,10 +293,40 @@ try{
  await replay.click();
  assert.equal(await replay.isVisible(),false);
  assert.equal(await p.evaluate(()=>revealTest.isFinished()),false);
- await p.waitForFunction(()=>revealTest.isFinished(),undefined,{timeout:6000});
+ await p.waitForFunction(()=>revealTest.isFinished(),undefined,{timeout:6000,polling:30});
  assert.equal(await replay.isVisible(),true);
  assert.equal(await p.evaluate(()=>revealTest.cues().filter(x=>x==='draw').length),2);
  if(process.env.REVEAL_MOBILE_SHOT)await p.screenshot({path:process.env.REVEAL_MOBILE_SHOT});
+ const q=await ctx.newPage(), loadedScripts=[];
+ q.on('request',req=>{if(new URL(req.url()).pathname.endsWith('/game.js'))loadedScripts.push(req.url());});
+ q.on('pageerror',e=>errors.push(e.message));
+ await q.emulateMedia({reducedMotion:'reduce'});
+ await q.goto(base);
+ await q.waitForFunction(()=>!!window.revealTest);
+ assert.equal(loadedScripts.length,1);
+ assert.equal(loadedScripts[0],new URL(versionedScript,base).href);
+ await q.locator('[data-home-size="6"]').click();
+ await q.locator('#btn-mode-pvp').click();
+ await q.locator('#btn-home-view-top').click();
+ await q.locator('#btn-start-game').click();
+ let userMoves=0;
+ for (;userMoves<32;userMoves++){
+   const choice=await q.waitForFunction(()=>revealTest.resultMeta()?'finished':revealTest.liveInput(),null,{timeout:6500,polling:30});
+   const input=await choice.jsonValue();
+   if(input==='finished')break;
+   assert.equal(input.moves,userMoves);
+   await q.mouse.click(...input.point);
+ }
+ assert.ok(userMoves>=4);
+ await q.waitForFunction(()=>revealTest.resultMeta()?.started,null,{timeout:6500,polling:30});
+ const entering=await q.evaluate(()=>revealTest.resultMeta());
+ assert.deepEqual(entering,{started:true,finished:false,reduceMotion:true});
+ assert.equal(await q.locator('#btn-result-replay').isVisible(),false);
+ await q.locator('#btn-result-replay').waitFor({state:'visible',timeout:5000});
+ const real=await q.evaluate(()=>({hash:revealTest.compareSettled(),cues:revealTest.cues().filter(c=>['win','loss','draw'].includes(c))}));
+ assert.equal(real.hash.prev,real.hash.next);
+ assert.equal(real.cues.length,1);
+ await q.close();
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({results,emptyRings:empty.follows,finalFrameMatchesStatic:true,mute:true,reducedMotion:reduce,replay:true,topView:true,mobileSize:shapes,errors}));
+ console.log(JSON.stringify({results,emptyRings:empty.follows,finalFrameMatchesStatic:true,mute:true,reducedMotion:{duration:reduce.end},replay:true,actualPvpMoves:userMoves,drawablePause:true,versionedScript,topView:true,mobileSize:shapes,errors}));
 }finally{await browser.close();}
