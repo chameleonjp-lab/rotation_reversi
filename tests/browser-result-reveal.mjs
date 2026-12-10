@@ -318,6 +318,42 @@ try{
  await waitFor(p,()=>revealTest.isFinished(),reduce.end+3000);
  assert.notEqual(await p.evaluate(()=>revealTest.pixelHash()),reduce.first);
  assert.equal(await p.evaluate(()=>revealTest.cues().filter(x=>x==='draw').length),1);
+
+ // Check the actual painted board between the cell centers, not just whether
+ // the final colors and score are right. Use the same mobile layout as autoplay.
+ for (const [size,mode,moves] of [[6,'cw',32],[8,'ccw',60],[10,'alt',96],[10,'alt',95]]) {
+  const capture=await p.evaluate(([size,mode,moves])=>{
+   const a=revealTest,final=a.start(size,'full',mode,moves).board,plan=a.open();
+   const samples=plan.spins.map(step=>[0.25,0.5,0.75].map(frac=>{
+    const ms=step.start+step.duration*frac;
+    a.at(ms);
+    return {frac,frame:a.frame(ms),hash:a.pixelHash()};
+   }));
+   const target=a.frame(plan.end);
+   return {plan,samples,target,final};
+  },[size,mode,moves]);
+  const {plan,final,target,samples}=capture;
+  assert.deepEqual(triples(target),cells(final));
+  for(let k=0;k<samples.length;k++){
+   const {ring:layer}=plan.spins[k], ring=plan.rings[layer];
+   const group=samples[k];
+   assert.equal(new Set(group.map(s=>s.hash)).size,3,'the painted canvas must show three visibly different positions');
+   for(const {frame,frac} of group){
+    const wanted=plan.placements.map(p=>{
+      const [r,c]=plan.rings[p.layer][(p.position+plan.dir+plan.rings[p.layer].length)%plan.rings[p.layer].length];
+      const before=plan.spins.findIndex(step=>step.ring===p.layer);
+      const f=before<k?1:p.layer===layer?frac:0;
+      return [p.r+(r-p.r)*f,p.c+(c-p.c)*f,p.color];
+    }).sort();
+    assert.deepEqual(triples(frame),wanted,'only the active ring should move toward its adjacent cell');
+    assert.ok(frame.pieces.every(p=>p.lift===0&&p.alpha===1),'no added movement perpendicular to the board');
+   }
+   assert.ok(ring.length>=4);
+  }
+ }
+ await p.evaluate(()=>{revealTest.start(6,'full');revealTest.open();});
+ await waitFor(p,()=>revealTest.hasStarted());
+ await p.evaluate(()=>revealTest.completeCurrent());
  await p.setViewportSize({width:402,height:655});
  const board = p.locator('#result-snapshot-canvas');
  const panel = p.locator('.result-panel');
