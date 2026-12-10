@@ -4089,30 +4089,30 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       function beginResultReveal(now, manual = false) {
         if (!state.gameOver || resultReveal) return;
         const rings = RINGS.map(ring => ring.slice());
-        // Traverse the same clockwise rings used by the board rules, outside in.
-        // Skip empty squares without creating extra discs (e.g. a disconnect).
+        // Use the direction of the final in-game shift. A match ending before
+        // rotations start (e.g. a disconnect) uses its configured next direction.
+        const dir = getShiftDirForMove(state.moveCount, BOARD_SIZE, state.rotationMode) ||
+          getDisplayShiftDir(state.moveCount, BOARD_SIZE, state.rotationMode);
+        const beforeShift = rotateBoard(state.board, -dir);
+        // Start at the upper left and follow each clockwise perimeter inwards.
         const placements = rings.flatMap((ring, layer) => ring.flatMap(([r, c], position) =>
-          state.board[r][c] === EMPTY ? [] : [{r, c, color: state.board[r][c], layer, position}]));
-        // Keep the result automatic with reduced motion too. Reveal groups of
-        // stationary discs, then mark each stationary ring instead of moving it.
+          beforeShift[r][c] === EMPTY ? [] : [{r, c, color: beforeShift[r][c], layer, position}]));
+        // Reduced motion still places one stationary disc at a time, then
+        // shows each ring moving by one cell in a single step, without sliding.
         const reduceMotion = !manual && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const placementGroup = reduceMotion ? Math.max(1, Math.ceil(placements.length / 8)) : 1;
-        const spacing = reduceMotion ? 95 : Math.max(14, Math.min(44, 1120 / Math.max(1, placements.length - 1)));
-        const landDuration = 140;
-        const placeEnd = placements.length ? Math.floor((placements.length - 1) / placementGroup) * spacing + landDuration : 0;
+        const spacing = Math.max(34, Math.min(58, 1550 / Math.max(1, placements.length - 1)));
+        const landDuration = reduceMotion ? 0 : 140;
+        const placeEnd = placements.length ? (placements.length - 1) * spacing + landDuration : 0;
         let end = placeEnd + 100;
         const spins = [];
-        const settledHold = 180;
         for (let ring = rings.length - 1; ring >= 0; ring--) {
-          const duration = reduceMotion ? 210 : 330 + rings[ring].length * 10;
+          const duration = reduceMotion ? 210 : 440;
           spins.push({ring, start: end, duration});
           end += duration;
-          // Let each completed ring visibly return to the recorded final
-          // board before the next ring starts. The last ring settles into the result.
-          if (ring > 0) end += settledHold;
+          if (ring > 0) end += 180;
         }
         if (resultReplayButton) resultReplayButton.hidden = true;
-        resultReveal = {rings, placements, placementGroup, spacing, landDuration, placeEnd, spins, reduceMotion, start: now,
+        resultReveal = {rings, dir, placements, spacing, landDuration, placeEnd, spins, reduceMotion, start: now,
           end, key: resultBoardKey(), finished: false, started: false, pausedAt: null, lastPlaced: 0,
           lastSoundAt: -Infinity, lastSpin: -1};
       }
@@ -4121,33 +4121,34 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const spinIndex = plan.spins.findIndex(step => elapsed >= step.start && elapsed < step.start + step.duration);
         const spin = plan.spins[spinIndex];
         const phase = spin ? (elapsed - spin.start) / spin.duration : 0;
-        const ease = (t) => t * t * (3 - 2 * t);
-        // One complete circuit. Interpolate only between adjacent squares,
-        // so the rotating discs never cut diagonally across a corner.
-        const offset = spin && !plan.reduceMotion ? ease(phase) * plan.rings[spin.ring].length : 0;
-        const nextPosition = (ring, pos) => {
+        const landingEase = (t) => t * t * (3 - 2 * t);
+        const shifts = plan.rings.map(() => 0);
+        for (const step of plan.spins) {
+          if (elapsed >= step.start + step.duration) shifts[step.ring] = plan.dir;
+        }
+        if (spin && !plan.reduceMotion) shifts[spin.ring] = plan.dir * easeInOutCubic(phase);
+        const nextPosition = (ring, position) => {
+          const pos = (position + ring.length) % ring.length;
           const prev = Math.floor(pos), blend = pos - prev;
-          const [r0, c0] = ring[prev % ring.length], [r1, c1] = ring[(prev + 1) % ring.length];
+          const [r0, c0] = ring[prev], [r1, c1] = ring[(prev + 1) % ring.length];
           return {r: r0 + (r1 - r0) * blend, c: c0 + (c1 - c0) * blend};
         };
         const pieces = [];
         let occupiedSpin = false;
         for (let i = 0; i < plan.placements.length; i++) {
           const item = plan.placements[i];
-          const age = elapsed - Math.floor(i / plan.placementGroup) * plan.spacing;
+          const age = elapsed - i * plan.spacing;
           if (age < 0) break;
-          const landing = plan.reduceMotion ? 1 : Math.min(1, age / plan.landDuration);
-          let {r, c} = item;
-          if (!plan.reduceMotion && spin?.ring === item.layer) {
-            ({r, c} = nextPosition(plan.rings[item.layer], item.position + offset));
-            occupiedSpin = true;
-          }
-          pieces.push({r, c, color: item.color, lift: 0.6 * (1 - ease(landing)),
-            alpha: Math.min(1, 0.32 + landing * 2)});
+          const landing = plan.landDuration ? Math.min(1, age / plan.landDuration) : 1;
+          const moving = spin?.ring === item.layer;
+          if (moving) occupiedSpin = true;
+          const {r, c} = nextPosition(plan.rings[item.layer], item.position + shifts[item.layer]);
+          const lift = moving && !plan.reduceMotion ? Math.sin(phase * Math.PI) * 0.08 : 0.6 * (1 - landingEase(landing));
+          pieces.push({r, c, color: item.color, lift, alpha: Math.min(1, 0.32 + landing * 2)});
         }
         return {pieces, spinIndex, staticRing: plan.reduceMotion && spin ? spin.ring : null,
           emptyRingMarker: spin && !plan.reduceMotion && !occupiedSpin
-            ? nextPosition(plan.rings[spin.ring], offset) : null};
+            ? nextPosition(plan.rings[spin.ring], shifts[spin.ring]) : null};
       }
 
       function playResultEnding() {
@@ -4243,14 +4244,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           }
           if (frame.spinIndex >= 0) plan.lastSpin = frame.spinIndex;
         }
-        // Use the same renderer as the final snapshot at every completed
-        // circuit, rather than leaving the last interpolated frame on screen.
-        if (elapsed >= plan.placeEnd && frame.spinIndex < 0) {
-          drawSettledDiscs(resultSnapshotCtx, cam);
-          return;
-        }
-        // In an early-ended game some rings have no discs. A single PCB light
-        // shows their circuit without pretending an empty square is occupied.
+        // Rings that have moved stay in place; not-yet-shifted rings still
+        // show their pre-shift layout. The result is complete only after the outer ring.
+        // For an empty ring, animate a single PCB light without adding a disc.
         if (frame.emptyRingMarker) {
           const {bx, by} = cellCenter(frame.emptyRingMarker.r, frame.emptyRingMarker.c);
           const point = project3D(bx, by, 0.045, cam);
