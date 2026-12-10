@@ -309,9 +309,12 @@ try{
  assert.equal(reduce.finished,false,'Reduce Motion must not require a replay click');
  assert.ok(reduce.end>0,'there must be an automatic sequence in reduced motion');
  assert.equal(await p.locator('#btn-result-replay').isVisible(),false);
- const lowMotion=await p.evaluate(({spins})=>[revealTest.frame(90),revealTest.frame(spins[0].start+spins[0].duration*0.33)],reduce.plan);
+ const lowMotion=await p.evaluate(({spins})=>[revealTest.frame(90),revealTest.frame(spins[0].start+spins[0].duration*0.5)],reduce.plan);
  assert.ok(lowMotion[0].pieces.length>0&&lowMotion[0].pieces.length<36);
- assert.ok(lowMotion.flatMap(frame=>frame.pieces).every(piece=>Number.isInteger(piece.r)&&Number.isInteger(piece.c)&&piece.lift===0&&piece.alpha===1));
+ assert.ok(lowMotion[0].pieces.every(piece=>Number.isInteger(piece.r)&&Number.isInteger(piece.c)));
+ assert.ok(lowMotion.flatMap(frame=>frame.pieces).every(piece=>piece.lift===0&&piece.alpha===1),'reduced motion omits the drops, hops and fading');
+ assert.ok(lowMotion[1].pieces.some(piece=>!Number.isInteger(piece.r)||!Number.isInteger(piece.c)),
+   'auto-reveal with reduced motion must still visibly slide discs between cells');
  await waitFor(p,()=>revealTest.isFinished(),reduce.end+3000);
  assert.notEqual(await p.evaluate(()=>revealTest.pixelHash()),reduce.first);
  assert.equal(await p.evaluate(()=>revealTest.cues().filter(x=>x==='draw').length),1);
