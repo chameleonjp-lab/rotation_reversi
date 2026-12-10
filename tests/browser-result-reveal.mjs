@@ -16,11 +16,36 @@ const hook=`
       startNewMatch();
       state.board=Array.from({length:n},(_,r)=>Array.from({length:n},(_,c)=>(kind==='sparse'&&(r+c)%3===0 || kind==='aborted'&&(r<n/2-1||r>n/2||c<n/2-1||c>n/2)) ? EMPTY : 1+((c%2)^(r%2))));
       state.moveCount=n*n-4;
-      // Simulate a normal finished position, including the legal engine's terminal branch.
-      if(kind!=='full'){state.gameOver=true;populateResultData();}else{advanceTurn();}
+      state.gameOver=true;populateResultData();
       return {board:cloneBoard(state.board),cues:[...cues]};
    },
    open(){setScreen('result');return resultReveal;},
+   finalLocalMove(mode,n){
+      cues=[];
+      Object.assign(state,{mode,boardSize:n,playerColor:BLACK,viewMode:'top',rotationMode:'ccw'});
+      startNewMatch();
+      state.board=Array.from({length:n},()=>Array(n).fill(BLACK));
+      state.board[0][0]=EMPTY;state.board[0][1]=WHITE;state.moveCount=n*n-5;
+      return executeMove(0,0);
+   },
+   finalOnline(n){
+      cues=[];
+      Object.assign(state,{mode:'online',boardSize:n});
+      setScreen('game');
+      const s={matchId:'fixture-'+n,boardSize:n,rotationMode:'ccw',youColor:BLACK,status:'finished',
+        turn:BLACK,board:Array.from({length:n},()=>Array(n).fill(BLACK)),
+        moveCount:n*n-4,shiftCount:0,endedReason:'board'};
+      applyCloudBoard(s);
+      const original=resultReveal;
+      applyCloudBoard(s);
+      const screen=state.screen, unchanged=original===resultReveal;
+      setScreen('game');
+      applyCloudBoard(s);
+      const inspectionPreserved=state.screen==='game';
+      setScreen('result');
+      return {unchanged,screen,inspectionPreserved,restarted:original!==resultReveal&&!resultReveal.finished};
+   },
+   hasStarted(){return state.screen==='result'&&!!resultReveal?.started;},
    frame(ms){return getResultRevealFrame(resultReveal,ms);},
    at(ms){ renderResultSnapshot(resultReveal.start+ms,true);return [...cues]; },
    board(){return cloneBoard(state.board);},
@@ -49,6 +74,15 @@ try{
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(base);
  await p.waitForFunction(()=>!!window.revealTest);
+
+ for(const [mode,size] of [['cpu',6],['pvp',8],['pvp',10]]){
+   assert.equal(await p.evaluate(([mode,size])=>revealTest.finalLocalMove(mode,size),[mode,size]),true);
+   await p.waitForFunction(()=>revealTest.hasStarted(),null,{timeout:2200});
+   assert.equal(await p.locator('#btn-result-replay').isVisible(),false);
+ }
+ const online=await p.evaluate(()=>revealTest.finalOnline(6));
+ assert.deepEqual(online,{screen:'result',unchanged:true,inspectionPreserved:true,restarted:true});
+ await p.waitForFunction(()=>revealTest.hasStarted());
  const results=[];
  for(const [size,kind] of [[6,'full'],[8,'sparse'],[10,'full']]){
   const data=await p.evaluate(([size,kind])=>{
@@ -99,7 +133,8 @@ try{
   assert.ok(['win','loss','draw'].includes(done.at(-1)));
   assert.deepEqual(extra,done);
   assert.deepEqual(actual,base.board);
-  assert.equal(resumed.finished,true);
+  assert.equal(resumed.finished,false,'returning from the board replays the result');
+  assert.equal(resumed.started,true);
   results.push({size,kind,rings:plan.spins.length,duration:plan.end,ending:done.at(-1)});
  }
  const empty=await p.evaluate(()=>{
