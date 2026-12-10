@@ -4097,8 +4097,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         // Start at the upper left and follow each clockwise perimeter inwards.
         const placements = rings.flatMap((ring, layer) => ring.flatMap(([r, c], position) =>
           beforeShift[r][c] === EMPTY ? [] : [{r, c, color: beforeShift[r][c], layer, position}]));
-        // Reduced motion still places one stationary disc at a time, then
-        // shows each ring moving by one cell in a single step, without sliding.
+        // Preserve the one-cell slide in the simplified presentation. Only
+        // remove the decorative drops, fades and hops in reduced motion.
         const reduceMotion = !manual && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         const spacing = Math.max(34, Math.min(58, 1550 / Math.max(1, placements.length - 1)));
         const landDuration = reduceMotion ? 0 : 140;
@@ -4106,7 +4106,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         let end = placeEnd + 100;
         const spins = [];
         for (let ring = rings.length - 1; ring >= 0; ring--) {
-          const duration = reduceMotion ? 210 : 440;
+          const duration = reduceMotion ? 320 : 440;
           spins.push({ring, start: end, duration});
           end += duration;
           if (ring > 0) end += 180;
@@ -4126,7 +4126,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         for (const step of plan.spins) {
           if (elapsed >= step.start + step.duration) shifts[step.ring] = plan.dir;
         }
-        if (spin && !plan.reduceMotion) shifts[spin.ring] = plan.dir * easeInOutCubic(phase);
+        if (spin) shifts[spin.ring] = plan.dir * (plan.reduceMotion ? phase : easeInOutCubic(phase));
         const nextPosition = (ring, position) => {
           const pos = (position + ring.length) % ring.length;
           const prev = Math.floor(pos), blend = pos - prev;
@@ -4146,8 +4146,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           const lift = moving && !plan.reduceMotion ? Math.sin(phase * Math.PI) * 0.08 : 0.6 * (1 - landingEase(landing));
           pieces.push({r, c, color: item.color, lift, alpha: Math.min(1, 0.32 + landing * 2)});
         }
-        return {pieces, spinIndex, staticRing: plan.reduceMotion && spin ? spin.ring : null,
-          emptyRingMarker: spin && !plan.reduceMotion && !occupiedSpin
+        return {pieces, spinIndex,
+          emptyRingMarker: spin && !occupiedSpin
             ? nextPosition(plan.rings[spin.ring], shifts[spin.ring]) : null};
       }
 
@@ -4258,21 +4258,6 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         for (const piece of frame.pieces) {
           const {bx, by} = cellCenter(piece.r, piece.c);
           drawDisc3D(resultSnapshotCtx, bx, by, piece.lift * getCellUnit(), piece.color, cam, 1, 1, piece.alpha);
-        }
-        if (frame.staticRing !== null) {
-          // The overhead camera makes the ring's projected bounds rectangular.
-          const ring = plan.rings[frame.staticRing];
-          const [r1, c1] = ring[Math.floor(ring.length / 2)];
-          const first = cellCenter(...ring[0]);
-          const last = cellCenter(r1, c1);
-          const pad = getCellUnit() * 0.42;
-          const a = project3D(first.bx - pad, first.by - pad, 0, cam);
-          const b = project3D(last.bx + pad, last.by + pad, 0, cam);
-          resultSnapshotCtx.save();
-          resultSnapshotCtx.strokeStyle = "rgba(251, 191, 36, 0.58)";
-          resultSnapshotCtx.lineWidth = 2;
-          resultSnapshotCtx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
-          resultSnapshotCtx.restore();
         }
       }
 
