@@ -60,6 +60,20 @@ const hook=`
       return {screen:state.screen,rules:!modalRules.classList.contains('hidden'),
         started:plan.started,finished:plan.finished,samePlan:resultReveal===plan,cues:[...cues]};
    },
+   rulesClosedWhileHidden(){
+      const pending=this.finishUnderRules(10);
+      Object.defineProperty(document,'hidden',{value:true,configurable:true});
+      try {
+        document.dispatchEvent(new Event('visibilitychange'));
+        document.getElementById('btn-rules-ok').click();
+        renderResultSnapshot(performance.now()+10000,true);
+        return {pending,closed:modalRules.classList.contains('hidden'),
+          started:resultReveal.started,finished:resultReveal.finished,cues:[...cues]};
+      } finally {
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+   },
    completeCurrent(){
       if(resultReveal.started&&!resultReveal.finished)renderResultSnapshot(resultReveal.start+resultReveal.end+20,true);
       return {finished:resultReveal.finished,cues:[...cues]};
@@ -141,6 +155,12 @@ try{
    if(reducedMotion==='reduce')assert.deepEqual(played.cues,['win']);
  }
  await p.emulateMedia({reducedMotion:'no-preference'});
+ const hiddenRules=await p.evaluate(()=>revealTest.rulesClosedWhileHidden());
+ assert.deepEqual(hiddenRules.pending,{screen:'result',rules:true,started:false,finished:false,samePlan:true,cues:[]});
+ assert.deepEqual({closed:hiddenRules.closed,started:hiddenRules.started,finished:hiddenRules.finished,cues:hiddenRules.cues},
+   {closed:true,started:false,finished:false,cues:[]},'closing the dialog while hidden does not consume the reveal');
+ await p.waitForFunction(()=>revealTest.hasStarted());
+ assert.equal((await p.evaluate(()=>revealTest.completeCurrent())).cues.filter(c=>c==='win').length,1);
 
  const paused=await p.evaluate(()=>revealTest.pauseAcrossAppSwitch());
  assert.deepEqual([paused.whileHidden.finished,paused.resumed.finished],[false,false],'leaving the foreground must not consume the reveal');
