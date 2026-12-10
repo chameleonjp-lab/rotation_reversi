@@ -2122,6 +2122,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function setScreen(nextScreen) {
+        const enteringResult = nextScreen === "result" && state.screen !== "result";
         if (state.screen === "result" && nextScreen !== "result") {
           clearResultShare();
           if (resultReveal) resultReveal.finished = true;
@@ -2138,6 +2139,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           resizeCanvas();
           requestAnimationFrame(resizeCanvas);
         } else if (nextScreen === "result") {
+          if (enteringResult) resultReveal = null;
           resultSnapshotTime = performance.now();
           beginResultReveal(resultSnapshotTime);
           renderResultSnapshot(resultSnapshotTime, true);
@@ -3928,8 +3930,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             ? tEnd.waitTitleWhite(black, white)
             : tEnd.waitTitleDraw(black, white);
         elResultWaitBar.classList.remove("hidden");
-        requestAnimationFrame(resizeCanvas);
         updateGameUI();
+        if (state.screen === "game") setScreen("result");
       }
 
       let cpuWorker = null;
@@ -6559,6 +6561,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       }
       function applyCloudBoard(s, open = false) {
+        const alreadyFinished = s.matchId === renderedMatch && state.gameOver;
         if (s.matchId !== renderedMatch) resultReveal = null;
         state.sessionId++;
         state.anim = null; pendingSnapshot = null;
@@ -6585,9 +6588,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           populateResultData();
           if (state.screen === "result") renderResultSnapshot();
         }
-        if (open) {
+        if (open && s.status !== "finished") {
           state.tilt = state.targetTilt = state.viewMode === "angled" ? 1 : 0;
           setScreen("game"); syncViewButtons();
+        }
+        if (s.status === "finished" && (open || (!alreadyFinished && state.screen === "game"))) {
+          AudioFX.stopBgm();
+          setScreen("result");
         }
         updateGameUI(); syncHomeUI(); updateCloudLabels();
       }
