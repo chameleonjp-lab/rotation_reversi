@@ -45,6 +45,25 @@ const hook=`
       setScreen('result');
       return {unchanged,screen,inspectionPreserved,restarted:original!==resultReveal&&!resultReveal.finished};
    },
+   finishUnderRules(n){
+      cues=[];
+      Object.assign(state,{mode:'online',boardSize:n});
+      setScreen('game');
+      gameBtnRules.click();
+      const snapshot={matchId:'rules-'+n,boardSize:n,rotationMode:'cw',youColor:BLACK,status:'finished',
+        turn:BLACK,board:Array.from({length:n},()=>Array(n).fill(BLACK)),
+        moveCount:n*n-4,shiftCount:0,endedReason:'board'};
+      applyCloudBoard(snapshot);
+      const plan=resultReveal;
+      applyCloudBoard(snapshot);
+      renderResultSnapshot(plan.start+plan.end+500,true);
+      return {screen:state.screen,rules:!modalRules.classList.contains('hidden'),
+        started:plan.started,finished:plan.finished,samePlan:resultReveal===plan,cues:[...cues]};
+   },
+   completeCurrent(){
+      if(resultReveal.started&&!resultReveal.finished)renderResultSnapshot(resultReveal.start+resultReveal.end+20,true);
+      return {finished:resultReveal.finished,cues:[...cues]};
+   },
    hasStarted(){return state.screen==='result'&&!!resultReveal?.started;},
    frame(ms){return getResultRevealFrame(resultReveal,ms);},
    at(ms){ renderResultSnapshot(resultReveal.start+ms,true);return [...cues]; },
@@ -108,6 +127,20 @@ try{
  const online=await p.evaluate(()=>revealTest.finalOnline(6));
  assert.deepEqual(online,{screen:'result',unchanged:true,inspectionPreserved:true,restarted:true});
  await p.waitForFunction(()=>revealTest.hasStarted());
+
+ for (const reducedMotion of ['no-preference','reduce']) {
+   await p.emulateMedia({reducedMotion});
+   const blocked=await p.evaluate(n=>revealTest.finishUnderRules(n),reducedMotion==='reduce'?8:6);
+   assert.deepEqual(blocked,{screen:'result',rules:true,started:false,finished:false,samePlan:true,cues:[]},
+     'online finish must not consume cues or animation under the rules dialog');
+   await p.locator('#btn-close-rules').click();
+   await p.waitForFunction(()=>revealTest.hasStarted());
+   const played=await p.evaluate(()=>revealTest.completeCurrent());
+   assert.equal(played.finished,true);
+   assert.equal(played.cues.filter(c=>c==='win').length,1);
+   if(reducedMotion==='reduce')assert.deepEqual(played.cues,['win']);
+ }
+ await p.emulateMedia({reducedMotion:'no-preference'});
 
  const paused=await p.evaluate(()=>revealTest.pauseAcrossAppSwitch());
  assert.deepEqual([paused.whileHidden.finished,paused.resumed.finished],[false,false],'leaving the foreground must not consume the reveal');
