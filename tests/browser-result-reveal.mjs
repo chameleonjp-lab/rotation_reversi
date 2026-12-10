@@ -56,6 +56,31 @@ const hook=`
    pixelHash(){const c=resultSnapshotCanvas;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let hash=0;for(const byte of d)hash=(Math.imul(hash,31)+byte)>>>0;return hash;},
    compareSettled(){const old=resultReveal;const prev=this.pixelHash();resultReveal=null;renderResultSnapshot();resultReveal=old;return {prev,next:this.pixelHash()};},
    returnFromBoard(){setScreen('game');setScreen('result');return resultReveal;},
+
+   pauseAcrossAppSwitch(){
+     this.start(6,'full'); this.unmute(); const plan=this.open(), start=plan.start;
+     const show=(hidden,now)=>{
+       Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
+       Object.defineProperty(performance,'now',{value:()=>now,configurable:true});
+       try { document.dispatchEvent(new Event('visibilitychange')); }
+       finally { delete performance.now; }
+     };
+     try {
+       this.at(70);
+       const before=this.pixelHash();
+       show(true,start+70);
+       renderResultSnapshot(start+plan.end+300,true);
+       const whileHidden={finished:plan.finished,hash:this.pixelHash(),cues:this.cues()};
+       show(false,start+plan.end+400);
+       renderResultSnapshot(start+plan.end+400,true);
+       const resumed={finished:plan.finished,hash:this.pixelHash(),cues:this.cues()};
+       const shiftedStart=plan.start;
+       renderResultSnapshot(shiftedStart+plan.spins[0].start+20,true);
+       renderResultSnapshot(shiftedStart+plan.end,true);
+       renderResultSnapshot(shiftedStart+plan.end+200,true);
+       return {before,whileHidden,resumed,final:this.cues()};
+     } finally { delete document.hidden; }
+   },
    hide(){setScreen('home');},
    setTilt(value){state.targetTilt=value;renderResultSnapshot();},
  };
@@ -83,6 +108,15 @@ try{
  const online=await p.evaluate(()=>revealTest.finalOnline(6));
  assert.deepEqual(online,{screen:'result',unchanged:true,inspectionPreserved:true,restarted:true});
  await p.waitForFunction(()=>revealTest.hasStarted());
+
+ const paused=await p.evaluate(()=>revealTest.pauseAcrossAppSwitch());
+ assert.deepEqual([paused.whileHidden.finished,paused.resumed.finished],[false,false],'leaving the foreground must not consume the reveal');
+ assert.equal(paused.whileHidden.hash,paused.before);
+ assert.equal(paused.resumed.hash,paused.before);
+ assert.equal(paused.whileHidden.cues.includes('draw'),false);
+ assert.equal(paused.resumed.cues.includes('draw'),false);
+ assert.equal(paused.final.filter(x=>x==='shift').length,1);
+ assert.equal(paused.final.filter(x=>x==='draw').length,1);
  const results=[];
  for(const [size,kind] of [[6,'full'],[8,'sparse'],[10,'full']]){
   const data=await p.evaluate(([size,kind])=>{
