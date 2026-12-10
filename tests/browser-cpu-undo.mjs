@@ -93,7 +93,7 @@ try{
  assert.equal(await p.evaluate(()=>probe.state.gameOver),true);
  assert.equal(await undo.isEnabled(),false);
  assert.equal(await p.evaluate(()=>probe.undoCpuMove()),false);
- await p.locator('#btn-open-result').click();
+ await p.locator('#res-undo-stat').waitFor({state:'visible'});
  assert.equal(await p.locator('#res-undo-stat').isVisible(),true);
  assert.equal(await p.locator('#res-stat-undo').textContent(),'1');
  await p.locator('#btn-play-again').click();
