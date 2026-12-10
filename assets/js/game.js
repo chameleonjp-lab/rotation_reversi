@@ -4156,10 +4156,14 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           winner === (state.mode === "online" ? state.online.myColor : state.playerColor));
       }
 
+      function canPresentResultReveal() {
+        return !document.hidden && modalRules.classList.contains("hidden");
+      }
+
       function syncResultRevealVisibility(now) {
         const plan = resultReveal;
         if (state.screen !== "result" || !plan?.started || plan.finished) return;
-        if (document.hidden) plan.pausedAt ??= now;
+        if (!canPresentResultReveal()) plan.pausedAt ??= now;
         else if (plan.pausedAt !== null) {
           plan.start += Math.max(0, now - plan.pausedAt);
           plan.pausedAt = null;
@@ -4195,8 +4199,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           return;
         }
         // Do not spend the opening animation while the result canvas is
-        // still hidden or before Safari has given it a drawable size.
-        if (!plan.started && playSound && !document.hidden) {
+        // still hidden, before the canvas has a drawable size, or while
+        // the player is reading the rules over a finished online match.
+        if (!plan.started && playSound && canPresentResultReveal()) {
           plan.start = now;
           plan.started = true;
         }
@@ -4204,7 +4209,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const elapsed = plan.started ? Math.max(0, (plan.pausedAt ?? now) - plan.start) : 0;
         if (elapsed >= plan.end) {
           drawSettledDiscs(resultSnapshotCtx, cam);
-          if (playSound && !document.hidden) {
+          if (playSound && canPresentResultReveal()) {
             plan.finished = true;
             if (resultReplayButton) resultReplayButton.hidden = false;
             playResultEnding();
@@ -4214,7 +4219,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const frame = getResultRevealFrame(plan, elapsed);
         // Group very rapid placements so the existing SE does not stack
         // dozens of voices on a 10×10 board. Never queue sounds from missed frames.
-        if (playSound && !document.hidden) {
+        if (playSound && canPresentResultReveal()) {
           if (AudioFX.enabled) {
             if (frame.spinIndex >= 0 && frame.spinIndex !== plan.lastSpin) AudioFX.playShift();
             if (elapsed < plan.placeEnd && frame.pieces.length > plan.lastPlaced &&
