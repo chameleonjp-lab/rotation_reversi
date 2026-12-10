@@ -2122,6 +2122,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function setScreen(nextScreen) {
+        const enteringResult = nextScreen === "result" && state.screen !== "result";
         if (state.screen === "result" && nextScreen !== "result") {
           clearResultShare();
           if (resultReveal) resultReveal.finished = true;
@@ -2138,6 +2139,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           resizeCanvas();
           requestAnimationFrame(resizeCanvas);
         } else if (nextScreen === "result") {
+          if (enteringResult) resultReveal = null;
           resultSnapshotTime = performance.now();
           beginResultReveal(resultSnapshotTime);
           renderResultSnapshot(resultSnapshotTime, true);
@@ -3928,8 +3930,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             ? tEnd.waitTitleWhite(black, white)
             : tEnd.waitTitleDraw(black, white);
         elResultWaitBar.classList.remove("hidden");
-        requestAnimationFrame(resizeCanvas);
         updateGameUI();
+        if (state.screen === "game") setScreen("result");
       }
 
       let cpuWorker = null;
@@ -4108,7 +4110,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const reduceMotion = !manual && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (resultReplayButton) resultReplayButton.hidden = true;
         resultReveal = {rings, placements, spacing, landDuration, placeEnd, spins, start: now,
-          end: reduceMotion ? 0 : end, key: resultBoardKey(), finished: false, started: false, lastPlaced: 0,
+          end: reduceMotion ? 0 : end, key: resultBoardKey(), finished: false, started: false, pausedAt: null, lastPlaced: 0,
           lastSoundAt: -Infinity, lastSpin: -1};
       }
 
@@ -4154,6 +4156,16 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           winner === (state.mode === "online" ? state.online.myColor : state.playerColor));
       }
 
+      function syncResultRevealVisibility(now) {
+        const plan = resultReveal;
+        if (state.screen !== "result" || !plan?.started || plan.finished) return;
+        if (document.hidden) plan.pausedAt ??= now;
+        else if (plan.pausedAt !== null) {
+          plan.start += Math.max(0, now - plan.pausedAt);
+          plan.pausedAt = null;
+        }
+      }
+
       function renderResultSnapshot(now = performance.now(), playSound = false) {
         const rect = resultSnapshotCanvas.getBoundingClientRect();
         const size = Math.floor(Math.min(rect.width, rect.height));
@@ -4188,10 +4200,11 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           plan.start = now;
           plan.started = true;
         }
-        const elapsed = plan.started ? Math.max(0, now - plan.start) : 0;
+        if (playSound) syncResultRevealVisibility(now);
+        const elapsed = plan.started ? Math.max(0, (plan.pausedAt ?? now) - plan.start) : 0;
         if (elapsed >= plan.end) {
           drawSettledDiscs(resultSnapshotCtx, cam);
-          if (playSound) {
+          if (playSound && !document.hidden) {
             plan.finished = true;
             if (resultReplayButton) resultReplayButton.hidden = false;
             playResultEnding();
@@ -4201,8 +4214,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const frame = getResultRevealFrame(plan, elapsed);
         // Group very rapid placements so the existing SE does not stack
         // dozens of voices on a 10×10 board. Never queue sounds from missed frames.
-        if (playSound) {
-          if (AudioFX.enabled && !document.hidden) {
+        if (playSound && !document.hidden) {
+          if (AudioFX.enabled) {
             if (frame.spinIndex >= 0 && frame.spinIndex !== plan.lastSpin) AudioFX.playShift();
             if (elapsed < plan.placeEnd && frame.pieces.length > plan.lastPlaced &&
                 elapsed - plan.lastSoundAt >= 46) {
@@ -6559,6 +6572,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       }
       function applyCloudBoard(s, open = false) {
+        const alreadyFinished = s.matchId === renderedMatch && state.gameOver;
         if (s.matchId !== renderedMatch) resultReveal = null;
         state.sessionId++;
         state.anim = null; pendingSnapshot = null;
@@ -6585,9 +6599,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           populateResultData();
           if (state.screen === "result") renderResultSnapshot();
         }
-        if (open) {
+        if (open && s.status !== "finished") {
           state.tilt = state.targetTilt = state.viewMode === "angled" ? 1 : 0;
           setScreen("game"); syncViewButtons();
+        }
+        if (s.status === "finished" && (open || (!alreadyFinished && state.screen === "game"))) {
+          AudioFX.stopBgm();
+          setScreen("result");
         }
         updateGameUI(); syncHomeUI(); updateCloudLabels();
       }
@@ -6692,6 +6710,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       });
       window.addEventListener("online", () => cloud.reconnect());
       document.addEventListener("visibilitychange", () => {
+        syncResultRevealVisibility(performance.now());
         if (document.visibilityState === "visible") cloud.reconnect();
       });
 
