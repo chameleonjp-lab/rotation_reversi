@@ -30,6 +30,14 @@ jobs:
           grep -Fq './assets/css/utilities.css' index.html
           grep -Fq '../workers/cpu.js' assets/js/game.js
           ! grep -Fq 'cdn.tailwindcss.com' index.html
+      - name: Verify Ω unlock across browser sizes
+        timeout-minutes: 8
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rr-omega" --ignore-scripts --no-audit --no-fund --no-package-lock playwright@1.62.1
+          "$RUNNER_TEMP/rr-omega/node_modules/.bin/playwright" install --with-deps chromium webkit
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/rr-omega/node_modules/playwright/index.mjs"
+          node tests/browser-omega-unlock.mjs
+          OMEGA_ENGINE=webkit node tests/browser-omega-unlock.mjs
   package:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: validate

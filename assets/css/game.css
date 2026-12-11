@@ -744,6 +744,85 @@
     }
 
 
+/* Ω's stage uses the visible browser area and its own short-edge scale.
+   The wall body shakes; the translating wall itself never animates transform twice. */
+#omega-unlock-stage {
+  inset: 0 auto auto 0;
+  width: var(--rr-viewport-width, 100vw);
+  height: var(--rr-viewport-height, 100dvh);
+  container-type: size;
+  --omega-edge: clamp(10px, 3.5cqmin, 30px);
+}
+#omega-red-btn-wrap {
+  padding: max(var(--omega-edge), env(safe-area-inset-top))
+    max(var(--omega-edge), env(safe-area-inset-right))
+    max(var(--omega-edge), env(safe-area-inset-bottom))
+    max(var(--omega-edge), env(safe-area-inset-left));
+}
+#btn-omega-enemy {
+  width: min(88cqw, clamp(260px, 56cqw, 520px));
+  max-width: calc(100% - 10px);
+  min-height: 48px;
+  padding: clamp(12px, 5cqh, 38px) clamp(10px, 4cqw, 32px);
+  font-size: clamp(1.2rem, 7cqmin, 2.75rem);
+  letter-spacing: 0.09em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.omega-warning-kicker {
+  font-size: clamp(0.64rem, 2.5cqmin, 0.83rem);
+  letter-spacing: 0.18em;
+}
+#omega-iron-wall {
+  border-block-width: clamp(2px, 1.6cqh, 8px);
+}
+#omega-iron-wall > .omega-hazard-bar {
+  height: clamp(10px, 6.5cqh, 42px);
+}
+#omega-wall-body {
+  min-height: 0;
+  padding-inline: clamp(10px, 6cqmin, 40px);
+}
+.omega-wall-crest {
+  max-width: min(88cqw, clamp(220px, 55cqw, 480px));
+  padding: clamp(5px, 3.4cqh, 27px);
+  gap: clamp(3px, 2.7cqh, 21px);
+  text-align: center;
+}
+.omega-wall-crest > :last-child {
+  font-size: clamp(0.6rem, 2.5cqmin, 0.85rem);
+  letter-spacing: 0.16em;
+}
+.omega-wall-core-shell {
+  width: clamp(30px, 25cqmin, 136px);
+  height: auto;
+  aspect-ratio: 1;
+}
+#omega-wall-core { width: 58%; height: auto; aspect-ratio: 1; }
+#omega-falling-gold-btn {
+  position: absolute;
+  box-sizing: border-box;
+  padding-inline: clamp(4px, 1.8cqw, 12px);
+}
+#omega-falling-gold-label, #proto-omega-label {
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+@media (prefers-reduced-motion: reduce) {
+  #omega-unlock-stage .omega-orange-pulse,
+  #omega-unlock-stage .omega-red-btn,
+  #omega-unlock-stage .omega-wall-rumble,
+  #omega-falling-gold-btn::after,
+  #btn-proto-omega::after,
+  .omega-screen-quake { animation: none; }
+  #omega-unlock-stage .omega-orange-pulse { opacity: 0.36; }
+}
+
+
 /* Game-owned input: retain ordinary vertical scrolling outside the board. */
 html, body { overscroll-behavior: none; }
 #screen-home, #screen-game, #screen-result {
