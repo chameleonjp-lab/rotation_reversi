@@ -4526,7 +4526,6 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function startNewMatch() {
-        countMatch(globalThis.crypto?.randomUUID?.());
         resultReveal = null;
         state.sessionId++;
         state.cpuUndoHistory.length = 0;
@@ -4555,6 +4554,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setScreen("game");
         syncViewButtons();
         updateGameUI();
+        countMatch(globalThis.crypto?.randomUUID?.());
         scheduleCpuIfNeeded();
       }
 
