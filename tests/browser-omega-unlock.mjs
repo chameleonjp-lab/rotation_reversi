@@ -105,6 +105,23 @@ async function run({label,width,height,turn,lang='ja',touch=false,quiet=false,re
   await red.waitFor({state:'visible',timeout:6000});
   const visible=await red.boundingBox();
   assert.ok(visible.x>=0&&visible.y>=0&&visible.x+visible.width<=width&&visible.y+visible.height<=height,`${label}: warning within viewport`);
+  await page.waitForFunction(()=>omegaProbe.info().waiting===true);
+  // Observe inside the document, not across a driver sleep near the hiding boundary.
+  // This also preserves the samples when a compositor runs more slowly than the driver.
+  await page.evaluate(()=>{
+   const stage=document.getElementById('omega-unlock-stage'), wall=document.getElementById('omega-iron-wall');
+   window.omegaExitSamples=[];
+   let started=false;
+   function sample(){
+    const hidden=wall.classList.contains('hidden');
+    if(!hidden && wall.style.transform==='translateY(112%)'){
+     started=true;
+     window.omegaExitSamples.push(wall.getBoundingClientRect().top-stage.getBoundingClientRect().top);
+    }
+    if(!started||!hidden)requestAnimationFrame(sample);
+   }
+   requestAnimationFrame(sample);
+  });
   if(record)await page.waitForTimeout(360);
   if(reducedMotion==='reduce'){
    await page.keyboard.press('Tab');
@@ -116,14 +133,17 @@ async function run({label,width,height,turn,lang='ja',touch=false,quiet=false,re
   else {
    const at=await red.boundingBox();
    if(touch)await page.touchscreen.tap(at.x+at.width/2,at.y+at.height/2);
-   else await page.mouse.click(at.x+at.width/2,at.y+at.height/2);
+   else await red.click({force:true});
   }
-  if(reducedMotion==='no-preference'){
-   await page.waitForFunction(()=>{
-    const stage=document.getElementById('omega-unlock-stage'), wall=document.getElementById('omega-iron-wall');
-    return !wall.classList.contains('hidden') && wall.style.transform==='translateY(112%)'
-      && wall.getBoundingClientRect().top-stage.getBoundingClientRect().top>7;
-   },undefined,{timeout:6500});
+  try {
+   await page.waitForFunction(()=>omegaProbe.info().waiting===false,undefined,{timeout:3200});
+  } catch(error) {
+   const detail=await red.evaluate(e=>{
+    const b=e.getBoundingClientRect();
+    const hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+    return {bounds:b.toJSON(),hit:hit?.id,screen:omegaProbe.info()};
+   });
+   throw new Error(`${label}: warning input did not start the wall: ${JSON.stringify(detail)}`,{cause:error});
   }
   if(turn)await page.setViewportSize({width:height,height:width});
   const falling=page.locator('#omega-falling-gold-btn');
@@ -144,6 +164,10 @@ async function run({label,width,height,turn,lang='ja',touch=false,quiet=false,re
   assert.ok(landed.x>=0&&landed.y>=0&&landed.x+landed.width<=view.width&&landed.y+landed.height<=view.height,
    `${label}: landing stays visible after layout changes: ${JSON.stringify(landed)}`);
   await page.waitForFunction(()=>omegaProbe.info().done);
+  if(reducedMotion==='no-preference'){
+   const heights=await page.evaluate(()=>omegaExitSamples);
+   assert.ok(heights.some(y=>y>7),`${label}: wall moved below its previous position before hiding; samples=${JSON.stringify(heights)}`);
+  }
   const info=await page.evaluate(()=>omegaProbe.info());
   assert.equal(info.difficulty,'proto_omega');assert.equal(info.suppressed,false);assert.equal(info.alert,false);
   assert.deepEqual(errors,[]);
