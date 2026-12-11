@@ -1,3 +1,4 @@
+import { countMatch } from "./play-count.js";
 import { createOnlineClient } from "./online-client.js";
 import { ONLINE_ENDPOINT } from "./online-config.js";
 import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, getAltShortLabel, getShareText, getResultReplayText, T } from "./i18n.js?v=home-more-20261210-1";
@@ -4553,6 +4554,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         setScreen("game");
         syncViewButtons();
         updateGameUI();
+        countMatch(globalThis.crypto?.randomUUID?.());
         scheduleCpuIfNeeded();
       }
 
@@ -6649,7 +6651,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             copyState ? cloudMessage(copyState) : cloudMessage("invite");
         }
       }
+      let countedOnlineMatch = null;
       function applyCloudBoard(s, open = false) {
+        if (s.status === "active" && s.youColor === BLACK && countedOnlineMatch !== s.matchId) {
+          countedOnlineMatch = s.matchId;
+          countMatch(s.matchId);
+        }
         const alreadyFinished = s.matchId === renderedMatch && state.gameOver;
         if (s.matchId !== renderedMatch) resultReveal = null;
         state.sessionId++;
