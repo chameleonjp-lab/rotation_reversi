@@ -39,6 +39,8 @@ jobs:
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/rr-omega/node_modules/playwright/index.mjs"
           node tests/browser-omega-unlock.mjs
           OMEGA_ENGINE=webkit node tests/browser-omega-unlock.mjs
+          node tests/browser-play-count.mjs
+          START_COUNT_ENGINE=webkit node tests/browser-play-count.mjs
   package:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: validate
