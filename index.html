@@ -24,7 +24,7 @@
   <meta name="twitter:description" content="1手ごとに全駒が回転する新感覚リバーシ。試作機α・β、そして回転駒型決戦兵器に挑め！" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b130f'/%3E%3Crect x='6' y='6' width='52' height='52' rx='9' fill='%230f683f' stroke='%23d9b362' stroke-width='2.5'/%3E%3Cline x1='32' y1='6' x2='32' y2='58' stroke='%23dcfce7' stroke-opacity='0.35' stroke-width='1.8'/%3E%3Cline x1='6' y1='32' x2='58' y2='32' stroke='%23dcfce7' stroke-opacity='0.35' stroke-width='1.8'/%3E%3Ccircle cx='20' cy='20' r='8.5' fill='%23111827' stroke='%2394a3b8' stroke-width='1.2'/%3E%3Ccircle cx='44' cy='20' r='8.5' fill='%23f8fafc'/%3E%3Ccircle cx='20' cy='44' r='8.5' fill='%23f8fafc'/%3E%3Ccircle cx='44' cy='44' r='8.5' fill='%23111827' stroke='%2394a3b8' stroke-width='1.2'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./assets/css/utilities.css" />
-  <link rel="stylesheet" href="./assets/css/game.css?v=home-controls-20261210-1" />
+  <link rel="stylesheet" href="./assets/css/game.css?v=omega-viewport-20261211" />
 </head>
 <body class="antialiased selection:bg-emerald-400/30">
   <!-- Ambient Background (Outer Perimeter Orange Arrows on Home + Mechanical Ripples) -->
@@ -498,7 +498,7 @@
   </div>
 
   <!-- 回転駒型決戦兵器（Proto Omega）9フェーズ超豪華解放演出ステージ -->
-  <div id="omega-unlock-stage" class="fixed inset-0 z-[70] hidden select-none overflow-hidden" aria-live="assertive" role="alertdialog" aria-modal="true">
+  <div id="omega-unlock-stage" class="fixed inset-0 z-[70] hidden select-none overflow-hidden" aria-live="assertive" role="alertdialog" aria-modal="true" aria-labelledby="omega-red-btn-label">
     <!-- Phase 2: 画面真っ暗 -->
     <div id="omega-blackout" class="absolute inset-0 bg-black opacity-0 transition-opacity duration-500 pointer-events-none"></div>
     <!-- Phase 3: 画面全体ゆっくりオレンジ点滅 -->
@@ -509,25 +509,25 @@
     <!-- Phase 4: 点滅する巨大な赤いボタン「強敵出現」 -->
     <div id="omega-red-btn-wrap" class="absolute inset-0 hidden items-center justify-center p-6 z-20">
       <button id="btn-omega-enemy" type="button" class="omega-red-btn w-full max-w-xs sm:max-w-sm py-8 px-6 rounded-2xl text-white font-black text-3xl sm:text-4xl tracking-[0.18em] cursor-pointer active:scale-95 transition-transform flex flex-col items-center justify-center gap-2">
-        <span class="text-xs font-mono font-bold tracking-[0.34em] text-red-100/95 uppercase">⚠ WARNING // EMERGENCY ⚠</span>
+        <span class="omega-warning-kicker text-xs font-mono font-bold tracking-[0.34em] text-red-100/95 uppercase">⚠ WARNING // EMERGENCY ⚠</span>
         <span id="omega-red-btn-label" class="leading-tight">強敵出現</span>
       </button>
     </div>
     <!-- Phase 6 & 8: 巨大な鉄のロボットの壁（最上部→最下部停止→キュイン→最下部へ落下消滅） -->
     <div id="omega-iron-wall" class="omega-iron-wall-panel absolute inset-0 z-30 hidden flex-col justify-between border-y-8 border-slate-900 pointer-events-none" style="transform: translateY(-108%);">
       <div class="omega-hazard-bar h-8 w-full border-b-4 border-black/90 shrink-0"></div>
-      <div class="flex-1 relative flex items-center justify-center px-6">
+      <div id="omega-wall-body" class="flex-1 relative flex items-center justify-center px-6">
         <!-- Corner Bolts -->
         <div class="absolute top-5 left-5 w-6 h-6 rounded-full bg-slate-700 border-2 border-slate-400/50 shadow-inner"></div>
         <div class="absolute top-5 right-5 w-6 h-6 rounded-full bg-slate-700 border-2 border-slate-400/50 shadow-inner"></div>
         <div class="absolute bottom-5 left-5 w-6 h-6 rounded-full bg-slate-700 border-2 border-slate-400/50 shadow-inner"></div>
         <div class="absolute bottom-5 right-5 w-6 h-6 rounded-full bg-slate-700 border-2 border-slate-400/50 shadow-inner"></div>
         <!-- Giant Robot Visor / Armor Crest -->
-        <div class="w-full max-w-sm border-4 border-slate-500/50 bg-slate-950/75 rounded-2xl p-6 flex flex-col items-center gap-4 shadow-2xl">
+        <div class="omega-wall-crest w-full max-w-sm border-4 border-slate-500/50 bg-slate-950/75 rounded-2xl p-6 flex flex-col items-center gap-4 shadow-2xl">
           <div class="w-full h-3 rounded-full bg-slate-800 border border-slate-600/60 overflow-hidden">
             <div id="omega-wall-visor-glow" class="w-full h-full bg-red-600 opacity-85 transition-all duration-150"></div>
           </div>
-          <div class="w-24 h-24 rounded-full border-4 border-slate-500/70 bg-gradient-to-br from-slate-700 via-slate-900 to-black flex items-center justify-center shadow-inner">
+          <div class="omega-wall-core-shell w-24 h-24 rounded-full border-4 border-slate-500/70 bg-gradient-to-br from-slate-700 via-slate-900 to-black flex items-center justify-center shadow-inner">
             <div id="omega-wall-core" class="w-12 h-12 rounded-full bg-red-600/90 shadow-[0_0_24px_#ef4444] transition-all duration-150"></div>
           </div>
           <div class="text-xs font-mono font-black tracking-[0.34em] text-slate-300/90 uppercase">UNIT-OMEGA // ARMOR GATE</div>
@@ -538,7 +538,7 @@
       <div class="omega-hazard-bar h-8 w-full border-t-4 border-black/90 shrink-0"></div>
     </div>
     <!-- Phase 9: 上から降下して所定位置に墜落・定着する金色ボタン -->
-    <div id="omega-falling-gold-btn" class="btn-omega-gold seg-on-omega hidden fixed z-40 rounded-md text-xs font-black tracking-[0.12em] flex items-center justify-center gap-1.5 whitespace-nowrap pointer-events-none" style="top: -90px;">
+    <div id="omega-falling-gold-btn" class="btn-omega-gold seg-on-omega hidden z-40 rounded-md text-xs font-black tracking-[0.12em] flex items-center justify-center gap-1.5 whitespace-nowrap pointer-events-none" style="top: -90px;">
       <span class="text-sm leading-none shrink-0">⚡</span>
       <span id="omega-falling-gold-label" class="truncate">回転駒型決戦兵器</span>
       <span id="omega-falling-gold-tag" class="text-[9px] font-mono tracking-wider uppercase px-1.5 py-0.5 rounded bg-black/75 border border-yellow-200/80 text-yellow-200 shrink-0">決戦兵器</span>
@@ -547,6 +547,6 @@
     <canvas id="omega-fx-canvas" class="absolute inset-0 w-full h-full z-50 pointer-events-none hidden"></canvas>
   </div>
 
-  <script type="module" src="./assets/js/game.js?v=result-autoplay-visible-slide-20261210"></script>
+  <script type="module" src="./assets/js/game.js?v=omega-viewport-20261211"></script>
 </body>
 </html>

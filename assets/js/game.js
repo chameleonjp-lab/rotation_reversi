@@ -1238,9 +1238,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           this.stopOmegaAlertLoop();
           if (!this.enabled) return;
           const playPulse = () => {
-            if (!this.enabled) return;
+            if (!this.enabled || document.hidden) return;
             const ctx = this.ensure();
-          if (!ctx) return;
+            if (!ctx) return;
             const now = ctx.currentTime;
             for (let k = 0; k < 2; k++) {
               const t = now + k * 0.42;
@@ -1654,6 +1654,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       const elOmegaRedBtnWrap = document.getElementById("omega-red-btn-wrap");
       const btnOmegaEnemy = document.getElementById("btn-omega-enemy");
       const elOmegaIronWall = document.getElementById("omega-iron-wall");
+      const elOmegaWallBody = document.getElementById("omega-wall-body");
       const elOmegaWallVisorGlow = document.getElementById("omega-wall-visor-glow");
       const elOmegaWallCore = document.getElementById("omega-wall-core");
       const elOmegaKyuinFlash = document.getElementById("omega-kyuin-flash");
@@ -1816,10 +1817,32 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function triggerOmegaUnlockSequence() {
+        if (state.unlockAnim?.type === "omega") return;
         if (state.unlockSafetyTimer) clearTimeout(state.unlockSafetyTimer);
         const t = T();
         const timers = [];
         let fxRaf = 0;
+        let fallRaf = 0;
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const fitStage = () => {
+          const viewport = window.visualViewport;
+          const ready = viewport && Math.abs(viewport.scale - 1) <= 0.01;
+          Object.assign(elOmegaStage.style, {
+            left: `${ready ? viewport.offsetLeft : 0}px`,
+            top: `${ready ? viewport.offsetTop : 0}px`,
+            width: `${ready ? viewport.width : window.innerWidth}px`,
+            height: `${ready ? viewport.height : window.innerHeight}px`
+          });
+        };
+        const anchor = () => {
+          const stage = elOmegaStage.getBoundingClientRect();
+          const target = btnProtoOmega.getBoundingClientRect();
+          return {left:target.left-stage.left,top:target.top-stage.top,width:target.width,height:target.height};
+        };
+        fitStage();
+        window.addEventListener("resize", fitStage);
+        window.visualViewport?.addEventListener("resize", fitStage);
+        window.visualViewport?.addEventListener("scroll", fitStage);
 
         state.unlockVisualHold = "omega";
         state.unlockAnim = { type: "omega", awaitingTap: false, phase: 1, startTime: performance.now(), duration: 60000 };
@@ -1840,7 +1863,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         elOmegaRedBtnWrap.classList.add("hidden");
         elOmegaRedBtnWrap.classList.remove("flex");
         elOmegaIronWall.classList.add("hidden");
-        elOmegaIronWall.classList.remove("flex", "omega-wall-rumble");
+        elOmegaIronWall.classList.remove("flex");
+        elOmegaWallBody.classList.remove("omega-wall-rumble");
         elOmegaIronWall.style.transition = "none";
         elOmegaIronWall.style.transform = "translateY(-108%)";
         elOmegaKyuinFlash.style.opacity = "0";
@@ -1871,11 +1895,17 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           elOmegaRedBtnWrap.classList.remove("hidden");
           elOmegaRedBtnWrap.classList.add("flex");
           if (state.unlockAnim) state.unlockAnim.awaitingTap = true;
+          btnOmegaEnemy.focus({preventScroll:true});
         }, 2400));
 
         const finishOmega = () => {
           timers.forEach((id) => clearTimeout(id));
           if (fxRaf) cancelAnimationFrame(fxRaf);
+          if (fallRaf) cancelAnimationFrame(fallRaf);
+          window.removeEventListener("resize", fitStage);
+          window.visualViewport?.removeEventListener("resize", fitStage);
+          window.visualViewport?.removeEventListener("scroll", fitStage);
+          btnOmegaEnemy.removeEventListener("click", onRedBtnTap);
           AudioFX.stopOmegaAlertLoop();
           screenHome.classList.remove("omega-screen-quake");
           elOmegaStage.classList.add("hidden");
@@ -1886,22 +1916,22 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           state.unlockVisualHold = null;
           AudioFX.bgmSuppressed = false;
           syncHomeUI();
+          btnProtoOmega.focus({preventScroll:true});
           if (AudioFX.bgmEnabled) AudioFX.startBgmIfEnabled();
         };
 
         // Lightning canvas renderer for Phase 9 (2.0s electric discharge around landed gold button)
-        const startLightning2Sec = (targetRect) => {
+        const startLightning2Sec = () => {
           elOmegaFxCanvas.classList.remove("hidden");
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const w = window.innerWidth;
-          const h = window.innerHeight;
-          elOmegaFxCanvas.width = Math.floor(w * dpr);
-          elOmegaFxCanvas.height = Math.floor(h * dpr);
           const fctx = elOmegaFxCanvas.getContext("2d");
-          fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-          const cx = targetRect.left + targetRect.width / 2;
-          const cy = targetRect.top + targetRect.height / 2;
+          if (!fctx || reduced) {
+            elOmegaFxCanvas.classList.add("hidden");
+            timers.push(setTimeout(finishOmega, 2000));
+            return;
+          }
+          let targetRect = anchor();
+          let cx = targetRect.left + targetRect.width / 2;
+          let cy = targetRect.top + targetRect.height / 2;
           const particles = [];
           for (let i = 0; i < 64; i++) {
             const a = Math.random() * Math.PI * 2;
@@ -1938,6 +1968,21 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
           const loop = (now) => {
             const elapsed = now - t0;
+            const stage = elOmegaStage.getBoundingClientRect();
+            const w = stage.width;
+            const h = stage.height;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const bw = Math.floor(w * dpr), bh = Math.floor(h * dpr);
+            if (elOmegaFxCanvas.width !== bw || elOmegaFxCanvas.height !== bh) {
+              elOmegaFxCanvas.width = bw;
+              elOmegaFxCanvas.height = bh;
+            }
+            fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            targetRect = anchor();
+            const nx = targetRect.left + targetRect.width / 2;
+            const ny = targetRect.top + targetRect.height / 2;
+            for (const p of particles) { p.x += nx - cx; p.y += ny - cy; }
+            cx = nx; cy = ny;
             if (elapsed >= 2000) {
               fctx.clearRect(0, 0, w, h);
               finishOmega();
@@ -1997,11 +2042,11 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
           timers.push(setTimeout(() => {
             AudioFX.playIronWallSlam();
-            elOmegaIronWall.classList.add("omega-wall-rumble");
-          }, 390));
+            if (!reduced) elOmegaWallBody.classList.add("omega-wall-rumble");
+          }, 420));
 
           timers.push(setTimeout(() => {
-            elOmegaIronWall.classList.remove("omega-wall-rumble");
+            elOmegaWallBody.classList.remove("omega-wall-rumble");
           }, 720));
 
           // Phase 7: パチンコのキュイキュイキュイーンなSE (1.35s後)
@@ -2010,10 +2055,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             AudioFX.playPachinkoKyuin();
             elOmegaWallVisorGlow.className = "w-full h-full bg-yellow-300 shadow-[0_0_24px_#fde047]";
             elOmegaWallCore.className = "w-14 h-14 rounded-full bg-yellow-200 shadow-[0_0_48px_#fde047]";
-            elOmegaKyuinFlash.style.opacity = "0.85";
-            timers.push(setTimeout(() => { elOmegaKyuinFlash.style.opacity = "0.25"; }, 140));
-            timers.push(setTimeout(() => { elOmegaKyuinFlash.style.opacity = "0.95"; }, 260));
-            timers.push(setTimeout(() => { elOmegaKyuinFlash.style.opacity = "0"; }, 780));
+            if (!reduced) {
+              elOmegaKyuinFlash.style.opacity = "0.85";
+              timers.push(setTimeout(() => { elOmegaKyuinFlash.style.opacity = "0.25"; }, 140));
+              timers.push(setTimeout(() => { elOmegaKyuinFlash.style.opacity = "0.95"; }, 260));
+              timers.push(setTimeout(() => { elOmegaKyuinFlash.style.opacity = "0"; }, 780));
+            }
           }, 1350));
 
           // Phase 8: 鉄の扉が画面最下部に落ちて消えていく（岩が崩れるようなSE）(2.75s後)
@@ -2027,7 +2074,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             btnProtoOmega.style.visibility = "hidden";
 
             AudioFX.playRockCrumbleFall();
-            elOmegaIronWall.classList.add("omega-wall-rumble");
+            if (!reduced) elOmegaWallBody.classList.add("omega-wall-rumble");
             elOmegaIronWall.style.transition = "transform 1.38s cubic-bezier(0.45, 0.05, 0.75, 0.25)";
             elOmegaIronWall.style.transform = "translateY(112%)";
           }, 2750));
@@ -2035,31 +2082,43 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           // Phase 9: 上から「回転駒型決戦兵器」の金色のボタンが画面上部端から落ちて（墜落SE）所定位置に収まり、2秒揺れて電気を迸らせ（ファンファーレ）定着！
           timers.push(setTimeout(() => {
             elOmegaIronWall.classList.add("hidden");
-            elOmegaIronWall.classList.remove("flex", "omega-wall-rumble");
-
-            const rect = btnProtoOmega.getBoundingClientRect();
-            elOmegaFallingGoldBtn.style.left = `${rect.left}px`;
-            elOmegaFallingGoldBtn.style.width = `${rect.width}px`;
-            elOmegaFallingGoldBtn.style.height = `${rect.height}px`;
-            elOmegaFallingGoldBtn.style.transition = "none";
-            elOmegaFallingGoldBtn.style.top = `${-Math.max(70, rect.height + 24)}px`;
+            elOmegaIronWall.classList.remove("flex");
+            elOmegaWallBody.classList.remove("omega-wall-rumble");
             elOmegaFallingGoldBtn.classList.remove("hidden");
-
+            const fallMs = 340;
+            const tFall = performance.now();
+            const slotLabel = document.getElementById("proto-omega-label");
+            const slotTag = document.getElementById("proto-omega-tag");
+            let layoutKey = "";
             AudioFX.playGoldButtonCrash();
-            void elOmegaFallingGoldBtn.offsetHeight;
-            elOmegaFallingGoldBtn.style.transition = "top 0.34s cubic-bezier(0.55, 0.04, 0.9, 0.45)";
-            elOmegaFallingGoldBtn.style.top = `${rect.top}px`;
-
-            // 着弾瞬間 (0.35s後) -> 定着 + 画面全体2秒揺れ + 電撃 + ファンファーレ！
-            timers.push(setTimeout(() => {
+            const fall = (now) => {
+              const rect = anchor();
+              const key = `${rect.width}:${rect.height}`;
+              if (layoutKey !== key) {
+                layoutKey = key;
+                const style = getComputedStyle(btnProtoOmega);
+                for (const property of ["fontSize", "letterSpacing", "columnGap", "paddingLeft", "paddingRight"]) {
+                  elOmegaFallingGoldBtn.style[property] = style[property];
+                }
+                if (goldLbl && slotLabel) goldLbl.style.fontSize = getComputedStyle(slotLabel).fontSize;
+                if (goldTag && slotTag) goldTag.style.display = slotTag.getBoundingClientRect().width <= 2 ? "none" : "";
+              }
+              const progress = Math.min(1, Math.max(0, (now - tFall) / fallMs));
+              const startY = -Math.max(56, rect.height + 16);
+              const top = reduced ? rect.top : startY + (rect.top - startY) * progress ** 1.8;
+              Object.assign(elOmegaFallingGoldBtn.style, {
+                left: `${rect.left}px`, top: `${top}px`, width: `${rect.width}px`, height: `${rect.height}px`
+              });
+              if (progress < 1) { fallRaf = requestAnimationFrame(fall); return; }
               elOmegaFallingGoldBtn.classList.add("hidden");
               btnProtoOmega.style.visibility = "visible";
               state.difficulty = "proto_omega";
               syncHomeUI();
-              screenHome.classList.add("omega-screen-quake");
+              if (!reduced) screenHome.classList.add("omega-screen-quake");
               AudioFX.playOmegaFanfare();
-              startLightning2Sec(rect);
-            }, 350));
+              startLightning2Sec();
+            };
+            fall(tFall);
           }, 4250));
         };
 
