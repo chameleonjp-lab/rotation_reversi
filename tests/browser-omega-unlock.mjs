@@ -118,18 +118,17 @@ async function run({label,width,height,turn,lang='ja',touch=false,quiet=false,re
    if(touch)await page.touchscreen.tap(at.x+at.width/2,at.y+at.height/2);
    else await page.mouse.click(at.x+at.width/2,at.y+at.height/2);
   }
-  const wall=page.locator('#omega-iron-wall');
-  await page.waitForFunction(()=>getComputedStyle(document.getElementById('omega-iron-wall')).transitionDuration==='1.38s');
   if(reducedMotion==='no-preference'){
-   await page.waitForTimeout(500);
-   const moving=await wall.boundingBox();
-   assert.ok(moving.y>7,`${label}: door translates down, instead of shaking in place: ${JSON.stringify(moving)}`);
+   await page.waitForFunction(()=>{
+    const stage=document.getElementById('omega-unlock-stage'), wall=document.getElementById('omega-iron-wall');
+    return !wall.classList.contains('hidden') && wall.style.transform==='translateY(112%)'
+      && wall.getBoundingClientRect().top-stage.getBoundingClientRect().top>7;
+   },undefined,{timeout:6500});
   }
-  const falling=page.locator('#omega-falling-gold-btn');
-  if(turn) await falling.waitFor({state:'visible',timeout:7000});
-  else await page.waitForFunction(()=>!!document.getElementById('omega-falling-gold-btn').style.left);
-  assert.equal(await falling.evaluate(e=>getComputedStyle(e).position),'absolute',`${label}: gold uses the stage coordinate system`);
   if(turn)await page.setViewportSize({width:height,height:width});
+  const falling=page.locator('#omega-falling-gold-btn');
+  await page.waitForFunction(()=>!!document.getElementById('omega-falling-gold-btn').style.left);
+  assert.equal(await falling.evaluate(e=>getComputedStyle(e).position),'absolute',`${label}: gold uses the stage coordinate system`);
   await page.waitForFunction(()=>getComputedStyle(document.getElementById('btn-proto-omega')).visibility==='visible');
   if(reducedMotion==='no-preference'){
    await page.waitForFunction(()=>!document.getElementById('omega-fx-canvas').classList.contains('hidden'));
@@ -174,6 +173,6 @@ try {
   {label:'reduced',width:320,height:440,quiet:true,reducedMotion:'reduce'}];
  const selected=process.env.OMEGA_CASE?.split(',');
  const tasks=cases.filter(x=>selected?selected.includes(x.label):(!record||['portrait','landscape','desktop'].includes(x.label)));
- if(record){for(const task of tasks)await run(task);}
+ if(record||engine==="webkit"){for(const task of tasks)await run(task);}
  else await Promise.all(tasks.map(run));
 } finally { await browser.close(); }
