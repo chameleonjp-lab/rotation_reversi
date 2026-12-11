@@ -106,7 +106,13 @@ async function run({label,width,height,turn,lang='ja',touch=false,quiet=false,re
   const visible=await red.boundingBox();
   assert.ok(visible.x>=0&&visible.y>=0&&visible.x+visible.width<=width&&visible.y+visible.height<=height,`${label}: warning within viewport`);
   if(record)await page.waitForTimeout(360);
-  if(reducedMotion==='reduce')await page.keyboard.press('Enter');
+  if(reducedMotion==='reduce'){
+   await page.keyboard.press('Tab');
+   assert.equal(await page.evaluate(()=>document.activeElement?.id),'btn-omega-enemy','keyboard focus cannot fall behind the alert');
+   await page.keyboard.press('Shift+Tab');
+   assert.equal(await page.evaluate(()=>document.activeElement?.id),'btn-omega-enemy');
+   await page.keyboard.press('Enter');
+  }
   else {
    const at=await red.boundingBox();
    if(touch)await page.touchscreen.tap(at.x+at.width/2,at.y+at.height/2);
@@ -143,6 +149,7 @@ async function run({label,width,height,turn,lang='ja',touch=false,quiet=false,re
   assert.equal(info.difficulty,'proto_omega');assert.equal(info.suppressed,false);assert.equal(info.alert,false);
   assert.deepEqual(errors,[]);
   if(!quiet)assert.equal(info.audioState,'running');
+  else assert.notEqual(info.audioState,'running','the muted sequence does not start the audio engine');
   const sounds=info.audio.map(x=>x[0]);
   const order=['playIronWallSlam','playPachinkoKyuin','playRockCrumbleFall','playGoldButtonCrash','playOmegaFanfare'];
   assert.deepEqual(sounds.filter(x=>order.includes(x)),order);

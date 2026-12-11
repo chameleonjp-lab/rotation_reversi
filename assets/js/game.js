@@ -6283,6 +6283,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       // 解放演出中（3秒/4秒）はタップ・クリック・キーボード入力を完全遮断
       const blockDuringUnlock = (e) => {
         if (state.unlockAnim) {
+          if (state.unlockAnim.awaitingTap && e.type === "keydown" && e.key === "Tab") {
+            e.preventDefault();
+            e.stopPropagation();
+            btnOmegaEnemy.focus({preventScroll:true});
+            return;
+          }
           if (state.unlockAnim.awaitingTap && e.target && e.target.closest && e.target.closest("#btn-omega-enemy")) {
             return;
           }
