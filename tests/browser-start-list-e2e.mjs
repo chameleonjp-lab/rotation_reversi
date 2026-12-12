@@ -83,9 +83,10 @@ try {
     end $$;
   `);
   await db.exec(sql);
-  for(const denied of [false,true]) {
+  for(const [denied,loseFirst] of [[false,false],[true,false],[false,true],[true,true]]) {
     const ctx=await browser.newContext({viewport:{width:402,height:700},hasTouch:true,locale:'ja-JP',serviceWorkers:'block'});
     const posted=[], errors=[];
+    let drop=loseFirst;
     await db.exec('truncate public.fixture_ids');
     try {
       await ctx.addInitScript(({t,denied})=>{
@@ -108,6 +109,7 @@ try {
             const ids=(await db.query('select public.lab_record_play_start_list_v1($1,$2::uuid[]) as ids',
               [p.p_game_slug,'{'+p.p_play_ids.join(',')+'}'])).rows[0].ids;
             posted.push({ids:p.p_play_ids,bytes:Buffer.byteLength(req.postData()),response:Buffer.byteLength(JSON.stringify(ids))});
+            if(drop){drop=false;return route.abort('failed');}
             return route.fulfill({json:ids,headers:cors});
           }
           if(u.origin===origin && u.pathname.startsWith('/chameleonjp_lab/')){
@@ -141,20 +143,38 @@ try {
       const after=await until(()=>pending(page),x=>x.length===count,'two durable layers lost a start on handoff');
       assert.deepEqual([...after].sort(),[...before].sort());
       assert.equal(posted.length,0,'no network start before the initial window');
+      if(loseFirst){
+        await wake(page,t+120000);
+        const mark=page=>page.evaluate(async ()=>{
+          const {readLegacyRetry}=await import('/chameleonjp_lab/play-start-backup.mjs');
+          try { return JSON.parse(localStorage.getItem('chameleonjp-lab:play-start-legacy-retry:v2')); }
+          catch { return readLegacyRetry(); }
+        });
+        await until(()=>mark(page),x=>x?.attempts===1,'lost response must record backoff');
+        assert.equal(posted.length,1);
+        assert.deepEqual((await pending(page)).sort(),before.toSorted());
+        assert.equal((await db.query('select count(*)::int as count from public.fixture_ids')).rows[0].count,denied?1:16);
+        await page.close();
+        page=await ctx.newPage();
+        await page.goto(home);
+      }
       let size=count;
+      const firstWave=loseFirst?240000:120000;
       for(let wave=0;size>0&&wave<count;wave++){
-        await wake(page,t+(wave+2)*60000);
+        await wake(page,t+firstWave+wave*60000);
         const endSize=denied?size-1:Math.max(0,size-16);
         await until(()=>pending(page),x=>x.length===endSize,'ACK did not leave the expected durable remainder');
         size=endSize;
       }
       assert.equal(size,0);
-      assert.deepEqual(posted.map(x=>x.ids.length),denied?Array(count).fill(1):[16,1]);
-      assert.deepEqual(posted.flatMap(x=>x.ids).sort(),before.map(([id])=>id).sort());
+      const grouped=posted.slice(loseFirst?1:0);
+      assert.deepEqual(grouped.map(x=>x.ids.length),denied?Array(count).fill(1):[16,1]);
+      if(loseFirst)assert.deepEqual(posted[0].ids.toSorted(),grouped[0].ids.toSorted(),'same submitted list must survive response loss and close');
+      assert.deepEqual(grouped.flatMap(x=>x.ids).sort(),before.map(([id])=>id).sort());
       assert.equal((await db.query('select count(*)::int as count from public.fixture_ids')).rows[0].count,count);
       assert.deepEqual(errors,[]);
       console.log(JSON.stringify({engine,storage:denied?'indexeddb-only':'local-storage',games:count,
-        postCount:posted.length,listSizes:posted.map(x=>x.ids.length),sentJsonBytes:posted.reduce((n,x)=>n+x.bytes,0),
+        lostAck:loseFirst,postCount:posted.length,listSizes:posted.map(x=>x.ids.length),sentJsonBytes:posted.reduce((n,x)=>n+x.bytes,0),
         receivedJsonBytes:posted.reduce((n,x)=>n+x.response,0)}));
     } catch(e){throw new AggregateError([e,...errors],denied?'indexeddb-only':'local-storage');}
     finally {await ctx.close();}
