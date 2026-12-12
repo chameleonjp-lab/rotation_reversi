@@ -26,6 +26,6 @@ npm ci
 npm run build:css
 ```
 
-公開時にNode.jsやCDNへの接続は不要です。GitHub Pagesは `main` の `/(root)` を指定できます。
+遊ぶ端末にNode.jsは不要です。配布ファイルは[Pagesのワークフロー](.github/workflows/pages.yml)が用意します。
 
-同一ブラウザの別タブ対戦はブラウザ内通信です。別端末間のネット対戦サーバーは含みません。
+同一ブラウザの別タブ対戦はブラウザ内通信です。別端末間のオンライン対戦は、設定済みのCloudflare Workerを使います。ローカルの自動検査は `npm run test:online`（本番接続なし）。通信方式や公開時の注意は[オンライン対戦の資料](worker/README.md)を参照してください。
