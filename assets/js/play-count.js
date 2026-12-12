@@ -1,5 +1,5 @@
 // Keep only starts awaiting handoff to the lab's shared sender.
-export function createPlayCounter({storage, loadSender, now=Date.now, online=()=>true, schedule}) {
+export function createPlayCounter({storage, loadSender, now=Date.now, online=()=>true, schedule, resumeSender=false}) {
   const prefix='rotation-reversi:pending-start:';
   const pending=new Map();
   const saved=new Set(), handedOff=new Set();
@@ -27,13 +27,17 @@ export function createPlayCounter({storage, loadSender, now=Date.now, online=()=
       }
     } catch { /* The current page also keeps unsent starts in memory. */ }
   }
+  // A completed local handoff may still have a pending server receipt.
+  // Load the shared sender once on reopen, without manufacturing a start.
+  let needsResume=resumeSender;
   function flush() {
-    if(sending || retryTimer!==undefined || !pending.size || !online()) return sending;
+    if(sending || retryTimer!==undefined || (!pending.size && !needsResume) || !online()) return sending;
     sending=(async()=>{
       try {
         const {ROTATION_PLAY_START_LIST,recordPlayStart}=await loadSender(importAttempt);
         if(ROTATION_PLAY_START_LIST!==1 || typeof recordPlayStart?.durable!=='function')
           throw new Error('Rotation play count batch receiver unavailable');
+        needsResume=false;
         for(const [id,startedAt] of pending) {
           try {
             const current=storage?.getItem(prefix+id);
@@ -52,7 +56,7 @@ export function createPlayCounter({storage, loadSender, now=Date.now, online=()=
       } catch { importAttempt++; }
     })().finally(()=>{
       sending=null;
-      if(pending.size) retry();
+      if(pending.size || needsResume) retry();
       else retryCount=0;
     });
     return sending;
@@ -84,6 +88,7 @@ if(['https://chameleonjp-lab.github.io','https://chameleonjp.com'].includes(glob
     removeItem:k=>globalThis.localStorage.removeItem(k),
   };
   counter=createPlayCounter({
+    resumeSender:true,
     storage, online:()=>navigator.onLine!==false, schedule:(fn,delay)=>setTimeout(fn,delay),
     loadSender:attempt=>import('/chameleonjp_lab/play-start.js'+(attempt?'?rotation-list='+attempt:'')),
   });
