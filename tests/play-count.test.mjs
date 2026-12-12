@@ -77,3 +77,64 @@ test('simultaneous match capture during journal resume hands the id off once',as
   await p.capture(id);
   assert.deepEqual(received,[['rotation_reversi',id,1234]]);
 });
+
+
+test('independent journal keeps the exact receipt when both LocalStorage and common import fail until reopen',async()=>{
+  const id='7e338239-ffaf-4c17-959f-31388e70ce77', startedAt=1797037080000;
+  const emptyStorage={length:0,key:()=>null,getItem:()=>null,setItem:()=>{throw Error('quota')},removeItem:()=>{}};
+  const journal=new Map(), received=[];
+  const backup={list:async()=>[...journal],save:async(id,t)=>{if(!journal.has(id)) journal.set(id,t)},remove:async(id,t)=>{if(journal.get(id)===t)journal.delete(id)}};
+  const first=createPlayCounter({storage:emptyStorage,backup,now:()=>startedAt,loadSender:async()=>{throw Error('not cached')}});
+  await first.capture(id);
+  first.persistOnClose();
+  const second=createPlayCounter({storage:emptyStorage,backup,now:()=>startedAt+86400000,resumeSender:true,loadSender:async()=>({ROTATION_PLAY_START_LIST:1,recordPlayStart:{durable:async(game,receipt)=>{received.push([game,receipt]);return true}}})});
+  await second.flush();
+  assert.deepEqual(received,[['rotation_reversi',{id,startedAt,mode:'default'}]]);
+  assert.equal(journal.size,0);
+});
+
+test('a retry can persist the original start when the backup was temporarily denied',async()=>{
+  const id='7e338239-ffaf-4c17-959f-31388e70ce77', original=1234;
+  let denied=true; const saved=new Map();
+  const noStorage={length:0,getItem:()=>null,setItem:()=>{throw Error('denied')}};
+  const backup={list:async()=>[...saved],save:async(id,time)=>{if(denied) throw Error('denied');saved.set(id,time);return true;},remove:async()=>{}};
+  const counter=createPlayCounter({storage:noStorage,backup,now:()=>original,loadSender:async()=>{throw Error('module offline')}});
+  await counter.capture(id);
+  assert.equal(saved.size,0);
+  denied=false;
+  await counter.flush();
+  assert.equal(saved.get(id),original);
+});
+
+test('startup and a duplicate capture preserve the first recorded day and both receipts until acknowledgement',async()=>{
+  const id='7e338239-ffaf-4c17-959f-31388e70ce77', original=1797030000000, later=original+86400000;
+  for (const denied of [true,false]) {
+    const cache=new Map(), journal=new Map([[id,original]]), seen=[];
+    const storage={length:0,getItem:k=>cache.get(k)??null,setItem:(k,v)=>{if(denied) throw Error('denied');cache.set(k,v);},removeItem:k=>cache.delete(k)};
+    const backup={list:async()=>[...journal],save:async()=>journal.get(id),remove:async(id,time)=>{if(journal.get(id)===time)journal.delete(id)}};
+    let accept=false;
+    const counter=createPlayCounter({storage,backup,resumeSender:true,now:()=>later,loadSender:async()=>({ROTATION_PLAY_START_LIST:1,recordPlayStart:{durable:async(_,r)=>{seen.push(r.startedAt);return accept;}}})});
+    await counter.capture(id);
+    assert.deepEqual(seen,[original]);
+    assert.equal(journal.get(id),original);
+    assert.equal(cache.size,denied?0:1);
+    accept=true;
+    await counter.flush();
+    assert.deepEqual(seen,[original,original]);
+    assert.equal(journal.size,0);
+    assert.equal(cache.size,0);
+  }
+});
+
+test('the older receipt acknowledgement cannot remove a tab replacement',async()=>{
+  const id='7e338239-ffaf-4c17-959f-31388e70ce77', key='rotation-reversi:pending-start:'+id;
+  const data=new Map([[key,'1234']]);
+  const storage={get length(){return data.size;},key:()=>key,getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const counter=createPlayCounter({storage,loadSender:async()=>({ROTATION_PLAY_START_LIST:1,recordPlayStart:{durable:async(_,receipt)=>{
+    assert.equal(receipt.startedAt,1234);
+    data.set(key,'7654'); // Another tab replaced the exact stored bytes while the send was in progress.
+    return true;
+  }}})});
+  await counter.flush();
+  assert.equal(data.get(key),'7654');
+});
