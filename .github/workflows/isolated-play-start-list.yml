@@ -1,0 +1,54 @@
+name: Isolated game-to-Lab start list
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/isolated-play-start-list.yml'
+      - 'tests/browser-start-list-e2e.mjs'
+      - 'assets/js/**'
+      - 'index.html'
+
+permissions:
+  contents: read
+
+jobs:
+  isolated:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.62.0-noble
+      options: --ipc=host
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Pin and verify the Lab scripts and list wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/rotation-list-src"
+          mkdir -p "$fixture"
+          src=https://raw.githubusercontent.com/chameleonjp-lab/chameleonjp_lab/623481b7020654be4afefbc14c1921883e39d55e
+          curl -fsS --retry 2 --max-time 30 "$src/play-start.js" -o "$fixture/play-start.js"
+          curl -fsS --retry 2 --max-time 30 "$src/play-start-backup.mjs" -o "$fixture/play-start-backup.mjs"
+          curl -fsS --retry 2 --max-time 30 "$src/docs/chameleonjp-lab/sql/legacy-start-receipt-list-v1.sql" -o "$fixture/legacy-start-receipt-list-v1.sql"
+          test "$(git hash-object --no-filters "$fixture/play-start.js")" = 7adc947f1dffff3de3613b619dcf3340ffedeeae
+          test "$(git hash-object --no-filters "$fixture/play-start-backup.mjs")" = 0adeab922f46cb46da6411b1dcd3e6b5456274e6
+          test "$(git hash-object --no-filters "$fixture/legacy-start-receipt-list-v1.sql")" = 2577352af78bf3993bd9fa7c4494325b3e9814a9
+      - name: Confirm native browser storage and the isolated list
+        env:
+          START_COUNT_ENGINE: ${{ matrix.engine }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rotation-list-deps" --ignore-scripts --no-audit --no-fund playwright@1.62.0 @electric-sql/pglite@0.3.14
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/rotation-list-deps/node_modules/playwright/index.mjs"
+          export PGLITE_MODULE="$RUNNER_TEMP/rotation-list-deps/node_modules/@electric-sql/pglite"
+          export LAB_LIST_FIXTURE="$RUNNER_TEMP/rotation-list-src"
+          node tests/browser-start-list-e2e.mjs
