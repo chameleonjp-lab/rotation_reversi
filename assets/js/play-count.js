@@ -44,6 +44,8 @@ export function createPlayCounter({storage, backup, loadSender, now=Date.now, on
   let needsResume=resumeSender;
   function flush() {
     if(sending || retryTimer!==undefined || (!pending.size && !needsResume && !needsBackupRead) || !online()) return sending;
+    // Retry local persistence even while the sender itself is still unavailable.
+    persistOnClose();
     sending=(async()=>{
       try {
         if(needsBackupRead) {
@@ -77,7 +79,7 @@ export function createPlayCounter({storage, backup, loadSender, now=Date.now, on
           try {
             if(Number(storage.getItem(prefix+id))===startedAt) storage.removeItem(prefix+id);
           } catch { /* Retry uses the same UUID. */ }
-          if(backup) try {
+          if(backupWrite || backed.has(id)) try {
             await backupWrite;
             await backup.remove(id,startedAt);
             backed.delete(id);
@@ -118,18 +120,27 @@ export function createPlayCounter({storage, backup, loadSender, now=Date.now, on
 function createIndexedBackup(indexedDB) {
   const name='rotation-reversi-pending-start-v1';
   const store='receipts';
-  // Open the game-local journal without waiting for the network-loaded sender.
-  const db=new Promise((resolve,reject)=>{
-    const query=indexedDB?.open(name,1);
-    if(!query) {reject(Error('IndexedDB unavailable'));return;}
-    query.onupgradeneeded=()=>query.result.createObjectStore(store);
-    query.onsuccess=()=>resolve(query.result);
-    query.onerror=()=>reject(query.error);
-    query.onblocked=()=>reject(Error('IndexedDB open blocked'));
-  });
-  void db.catch(()=>{});
+  // Open without the network-loaded sender; retry temporary open failures.
+  let opening;
+  function open() {
+    if(!opening) opening=new Promise((resolve,reject)=>{
+      if(!indexedDB) {reject(Error('IndexedDB unavailable'));return;}
+      const query=indexedDB.open(name,1);
+      let blocked=false;
+      query.onupgradeneeded=()=>query.result.createObjectStore(store);
+      query.onsuccess=()=>{
+        const connection=query.result;
+        if(blocked) {connection.close();return;}
+        connection.onversionchange=()=>{connection.close();opening=undefined;};
+        resolve(connection);
+      };
+      query.onerror=()=>reject(query.error);
+      query.onblocked=()=>{blocked=true;reject(Error('IndexedDB open blocked'));};
+    }).catch(error=>{opening=undefined;throw error;});
+    return opening;
+  }
   async function change(mode,work) {
-    const connection=await db;
+    const connection=await open();
     return new Promise((resolve,reject)=>{
       const tx=connection.transaction(store,mode);
       const table=tx.objectStore(store);

@@ -92,3 +92,16 @@ test('independent journal keeps the exact receipt when both LocalStorage and com
   assert.deepEqual(received,[['rotation_reversi',{id,startedAt,mode:'default'}]]);
   assert.equal(journal.size,0);
 });
+
+test('a retry can persist the original start when the backup was temporarily denied',async()=>{
+  const id='7e338239-ffaf-4c17-959f-31388e70ce77', original=1234;
+  let denied=true; const saved=new Map();
+  const noStorage={length:0,getItem:()=>null,setItem:()=>{throw Error('denied')}};
+  const backup={list:async()=>[...saved],save:async(id,time)=>{if(denied) throw Error('denied');saved.set(id,time);return true;},remove:async()=>{}};
+  const counter=createPlayCounter({storage:noStorage,backup,now:()=>original,loadSender:async()=>{throw Error('module offline')}});
+  await counter.capture(id);
+  assert.equal(saved.size,0);
+  denied=false;
+  await counter.flush();
+  assert.equal(saved.get(id),original);
+});
