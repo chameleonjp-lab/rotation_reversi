@@ -2078,10 +2078,23 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
             if (!reduced) elOmegaWallBody.classList.add("omega-wall-rumble");
             elOmegaIronWall.style.transition = "transform 1.38s cubic-bezier(0.45, 0.05, 0.75, 0.25)";
             elOmegaIronWall.style.transform = "translateY(112%)";
+            // Measure from the actual exit, even when the main thread delayed phase 8.
+            // Keep the normal 1.5 s interval. On slow frames wait for the wall to clear
+            // the stage, with a bounded fallback if the transition was interrupted.
+            const deadline = performance.now() + 3200;
+            const afterExit = () => {
+              if (!reduced && performance.now() < deadline &&
+                  elOmegaIronWall.getBoundingClientRect().top < elOmegaStage.getBoundingClientRect().bottom) {
+                fallRaf = requestAnimationFrame(afterExit);
+                return;
+              }
+              dropGoldButton();
+            };
+            timers.push(setTimeout(() => { fallRaf = requestAnimationFrame(afterExit); }, 1500));
           }, 2750));
 
           // Phase 9: 上から「回転駒型決戦兵器」の金色のボタンが画面上部端から落ちて（墜落SE）所定位置に収まり、2秒揺れて電気を迸らせ（ファンファーレ）定着！
-          timers.push(setTimeout(() => {
+          const dropGoldButton = () => {
             elOmegaIronWall.classList.add("hidden");
             elOmegaIronWall.classList.remove("flex");
             elOmegaWallBody.classList.remove("omega-wall-rumble");
@@ -2120,7 +2133,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
               startLightning2Sec();
             };
             fall(tFall);
-          }, 4250));
+          };
         };
 
         btnOmegaEnemy.addEventListener("click", onRedBtnTap);

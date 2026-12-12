@@ -36,7 +36,10 @@ export async function handleRequest(request,env){
   const match=path.match(/^\/api\/rooms\/([1-9]\d{3})\/(join|socket)$/);
   if(path!=='/api/rooms'&&!match)return json({code:'not_found'},404);
   const origin=request.headers.get('Origin');
-  if(!origin||origin!==env.ALLOWED_ORIGIN)return json({code:'origin_not_allowed'},403);
+  const sites = (env.ALLOWED_ORIGIN ?? '').split(',').map(site => site.trim()).filter(Boolean);
+  // Support the previous single-site production binding during the migration.
+  if (sites.length === 1 && sites[0] === 'https://chameleonjp-lab.github.io') sites.push('https://chameleonjp.com');
+  if (!origin || !sites.includes(origin)) return json({code:'origin_not_allowed'},403);
   const cors=headersFor(origin);
   const error=(code,status)=>json({code},status,cors);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});

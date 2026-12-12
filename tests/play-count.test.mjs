@@ -41,3 +41,39 @@ test('close saves an offline start after storage recovers, but does not revive a
  denied=false;p.persistOnClose();assert.equal(values.get(key),'1234');
  values.delete(key);p.persistOnClose();assert.equal(values.size,0);
 });
+
+test('resume the shared journal once without a new match, including an offline reopen',async()=>{
+  const calls=[],timers=[];
+  let online=false, count=0;
+  const p=createPlayCounter({resumeSender:true,online:()=>online,schedule:(fn,ms)=>{timers.push({fn,ms});return timers.length;},
+    loadSender:async attempt=>{
+      calls.push(attempt);
+      if(attempt===0)throw Error('temporary load failure');
+      return {ROTATION_PLAY_START_LIST:1,recordPlayStart:{durable:async()=>{count++;return true;}}};
+    }});
+  await p.flush();
+  assert.deepEqual(calls,[]);
+  online=true;
+  await Promise.all([p.flush(),p.flush()]);
+  assert.deepEqual(calls,[0]);
+  assert.deepEqual(timers.map(t=>t.ms),[5000]);
+  timers[0].fn();
+  await p.flush();
+  await p.flush();
+  assert.deepEqual(calls,[0,1]);
+  assert.equal(count,0);
+  assert.equal(timers.length,1);
+});
+
+test('simultaneous match capture during journal resume hands the id off once',async()=>{
+  let ready;
+  const loaded=new Promise(resolve=>{ready=resolve;});
+  const id='12345678-1234-4234-8234-123456789acd', received=[];
+  const p=createPlayCounter({resumeSender:true,now:()=>1234,loadSender:()=>loaded});
+  const opening=p.flush();
+  const match=p.capture(id);
+  ready({ROTATION_PLAY_START_LIST:1,recordPlayStart:{durable:async(slug,r)=>{received.push([slug,r.id,r.startedAt]);return true;}}});
+  await Promise.all([opening,match]);
+  await p.capture(id);
+  assert.deepEqual(received,[['rotation_reversi',id,1234]]);
+});
