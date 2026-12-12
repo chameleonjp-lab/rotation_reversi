@@ -105,3 +105,36 @@ test('a retry can persist the original start when the backup was temporarily den
   await counter.flush();
   assert.equal(saved.get(id),original);
 });
+
+test('startup and a duplicate capture preserve the first recorded day and both receipts until acknowledgement',async()=>{
+  const id='7e338239-ffaf-4c17-959f-31388e70ce77', original=1797030000000, later=original+86400000;
+  for (const denied of [true,false]) {
+    const cache=new Map(), journal=new Map([[id,original]]), seen=[];
+    const storage={length:0,getItem:k=>cache.get(k)??null,setItem:(k,v)=>{if(denied) throw Error('denied');cache.set(k,v);},removeItem:k=>cache.delete(k)};
+    const backup={list:async()=>[...journal],save:async()=>journal.get(id),remove:async(id,time)=>{if(journal.get(id)===time)journal.delete(id)}};
+    let accept=false;
+    const counter=createPlayCounter({storage,backup,resumeSender:true,now:()=>later,loadSender:async()=>({ROTATION_PLAY_START_LIST:1,recordPlayStart:{durable:async(_,r)=>{seen.push(r.startedAt);return accept;}}})});
+    await counter.capture(id);
+    assert.deepEqual(seen,[original]);
+    assert.equal(journal.get(id),original);
+    assert.equal(cache.size,denied?0:1);
+    accept=true;
+    await counter.flush();
+    assert.deepEqual(seen,[original,original]);
+    assert.equal(journal.size,0);
+    assert.equal(cache.size,0);
+  }
+});
+
+test('the older receipt acknowledgement cannot remove a tab replacement',async()=>{
+  const id='7e338239-ffaf-4c17-959f-31388e70ce77', key='rotation-reversi:pending-start:'+id;
+  const data=new Map([[key,'1234']]);
+  const storage={get length(){return data.size;},key:()=>key,getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const counter=createPlayCounter({storage,loadSender:async()=>({ROTATION_PLAY_START_LIST:1,recordPlayStart:{durable:async(_,receipt)=>{
+    assert.equal(receipt.startedAt,1234);
+    data.set(key,'7654'); // Another tab replaced the exact stored bytes while the send was in progress.
+    return true;
+  }}})});
+  await counter.flush();
+  assert.equal(data.get(key),'7654');
+});
