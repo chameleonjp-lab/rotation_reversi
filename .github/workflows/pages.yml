@@ -41,6 +41,8 @@ jobs:
           OMEGA_ENGINE=webkit node tests/browser-omega-unlock.mjs
           node tests/browser-play-count.mjs
           START_COUNT_ENGINE=webkit node tests/browser-play-count.mjs
+          node tests/browser-play-count-backup.mjs
+          START_COUNT_ENGINE=webkit node tests/browser-play-count-backup.mjs
   package:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: validate

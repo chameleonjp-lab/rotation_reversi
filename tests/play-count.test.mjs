@@ -77,3 +77,18 @@ test('simultaneous match capture during journal resume hands the id off once',as
   await p.capture(id);
   assert.deepEqual(received,[['rotation_reversi',id,1234]]);
 });
+
+
+test('independent journal keeps the exact receipt when both LocalStorage and common import fail until reopen',async()=>{
+  const id='7e338239-ffaf-4c17-959f-31388e70ce77', startedAt=1797037080000;
+  const emptyStorage={length:0,key:()=>null,getItem:()=>null,setItem:()=>{throw Error('quota')},removeItem:()=>{}};
+  const journal=new Map(), received=[];
+  const backup={list:async()=>[...journal],save:async(id,t)=>{if(!journal.has(id)) journal.set(id,t)},remove:async(id,t)=>{if(journal.get(id)===t)journal.delete(id)}};
+  const first=createPlayCounter({storage:emptyStorage,backup,now:()=>startedAt,loadSender:async()=>{throw Error('not cached')}});
+  await first.capture(id);
+  first.persistOnClose();
+  const second=createPlayCounter({storage:emptyStorage,backup,now:()=>startedAt+86400000,resumeSender:true,loadSender:async()=>({ROTATION_PLAY_START_LIST:1,recordPlayStart:{durable:async(game,receipt)=>{received.push([game,receipt]);return true}}})});
+  await second.flush();
+  assert.deepEqual(received,[['rotation_reversi',{id,startedAt,mode:'default'}]]);
+  assert.equal(journal.size,0);
+});
