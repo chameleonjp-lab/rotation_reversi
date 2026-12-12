@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:online": "node --test tests/online-client.test.mjs tests/gateway.test.mjs tests/room.test.mjs tests/rules.test.mjs",
     "build:css": "tailwindcss -c tailwind.config.cjs -i tools/tailwind.input.css -o assets/css/utilities.css --minify"
   },
   "devDependencies": {

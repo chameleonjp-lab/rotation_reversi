@@ -14,4 +14,4 @@ jobs:
           node --check assets/js/online-client.js
           node --check assets/js/online-config.js
           node --check worker/index.mjs
-          node --test tests/online-client.test.mjs tests/gateway.test.mjs tests/room.test.mjs tests/rules.test.mjs
+          npm run test:online

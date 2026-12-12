@@ -12,7 +12,7 @@ The same provider and hibernating Durable Object pattern as Liquid Reversi, with
 
 ## Validate and release
 
-`node --test tests/rules.test.mjs tests/room.test.mjs tests/gateway.test.mjs` checks rules against the checked-out browser source, mock durable storage/sockets, and the HTTP gateway. These tests are not a live Worker or iPhone verification. To test in an isolated Worker runtime, use the existing Cloudflare account tooling's local-only mode with local `ALLOWED_ORIGIN` and `ROTATION_ONLINE_ENABLED=1`. Do not point tests at the production endpoint.
+`npm run test:online` is the same isolated online check CI runs; it needs no package installation. These tests are not a live Worker or iPhone verification. To test in an isolated Worker runtime, use the existing Cloudflare account tooling's local-only mode with local `ALLOWED_ORIGIN` and `ROTATION_ONLINE_ENABLED=1`. Do not point tests at the production endpoint.
 
 `wrangler.toml` ships disabled (including worker preview and workers.dev routing). Before any public rollout, confirm the existing Cloudflare account, separate Worker name/SQLite binding, allowed Pages origin, intended route, allowed usage and spend, and independent-device smoke test. Only then configure the frontend endpoint and enable the intended Worker route. Do not modify the Liquid Reversi Worker/namespace or enable a new plan. Roll back by disabling the game endpoint and its Worker switch; offline modes are independent. No deployment was performed for this source change.
 
