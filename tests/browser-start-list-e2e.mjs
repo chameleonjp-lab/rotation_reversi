@@ -143,6 +143,7 @@ try {
       const after=await until(()=>pending(page),x=>x.length===count,'two durable layers lost a start on handoff');
       assert.deepEqual([...after].sort(),[...before].sort());
       assert.equal(posted.length,0,'no network start before the initial window');
+      let firstFlush=t+120000;
       if(loseFirst){
         await wake(page,t+120000);
         const mark=page=>page.evaluate(async ()=>{
@@ -150,7 +151,9 @@ try {
           try { return JSON.parse(localStorage.getItem('chameleonjp-lab:play-start-legacy-retry:v2')); }
           catch { return readLegacyRetry(); }
         });
-        await until(()=>mark(page),x=>x?.attempts===1,'lost response must record backoff');
+        const retry=await until(()=>mark(page),x=>x?.attempts===1,'lost response must record backoff');
+        assert.ok(Number.isSafeInteger(retry.due)&&retry.due>t+120000,'retry must wait after a lost reply');
+        firstFlush=retry.due;
         assert.equal(posted.length,1);
         assert.deepEqual((await pending(page)).sort(),before.toSorted());
         assert.equal((await db.query('select count(*)::int as count from public.fixture_ids')).rows[0].count,denied?1:16);
@@ -158,18 +161,26 @@ try {
         page=await ctx.newPage();
         await page.goto(home);
       }
-      let size=count;
-      const firstWave=loseFirst?240000:120000;
-      for(let wave=0;size>0&&wave<count;wave++){
-        await wake(page,t+firstWave+wave*60000);
-        const endSize=denied?size-1:Math.max(0,size-16);
-        await until(()=>pending(page),x=>x.length===endSize,'ACK did not leave the expected durable remainder');
-        size=endSize;
+      const remaining=new Map(before);
+      for(let wave=0;remaining.size>0&&wave<count;wave++){
+        await wake(page,firstFlush+wave*60000);
+        const take=denied?1:Math.min(16,remaining.size);
+        const index=wave+(loseFirst?1:0);
+        const afterAck=await until(()=>pending(page),x=>x.length===remaining.size-take,'ACK did not leave the expected durable remainder');
+        assert.equal(posted.length,index+1,'one committed request per wave');
+        const acked=posted[index].ids;
+        assert.equal(acked.length,take);
+        for(const id of acked) assert.ok(remaining.delete(id),'ACK must identify an original, still-pending start exactly once');
+        assert.deepEqual(afterAck.toSorted(),[...remaining].toSorted(),'ACK must retire exactly its IDs and preserve every other timestamp');
+        const expectedCommitted=new Set(posted.flatMap(x=>x.ids)).size;
+        assert.equal((await db.query('select count(*)::int as count from public.fixture_ids')).rows[0].count,expectedCommitted,'receiver must count each original exactly once, even mid-replay');
       }
-      assert.equal(size,0);
+      assert.equal(remaining.size,0);
       const grouped=posted.slice(loseFirst?1:0);
       assert.deepEqual(grouped.map(x=>x.ids.length),denied?Array(count).fill(1):[16,1]);
-      if(loseFirst)assert.deepEqual(posted[0].ids.toSorted(),grouped[0].ids.toSorted(),'same submitted list must survive response loss and close');
+      // A reopen can change storage enumeration for starts with identical times.
+      // The protocol guarantees stable individual IDs, not an identical list envelope.
+      if(loseFirst)assert.ok(posted[0].ids.every(id=>grouped.some(x=>x.ids.includes(id))),'every committed ID from the lost reply must be retried');
       assert.deepEqual(grouped.flatMap(x=>x.ids).sort(),before.map(([id])=>id).sort());
       assert.equal((await db.query('select count(*)::int as count from public.fixture_ids')).rows[0].count,count);
       assert.deepEqual(errors,[]);
