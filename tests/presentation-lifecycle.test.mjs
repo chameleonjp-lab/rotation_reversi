@@ -1,0 +1,411 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+
+// Read the actual application. Inject only clock, DOM/Canvas and Worker boundaries.
+// No browser, online client, render device, disk storage or telemetry is used.
+const source = readFileSync(new URL("../assets/js/game.js", import.meta.url), "utf8");
+const noop = () => {};
+function section(first, last) {
+  const a = source.indexOf(first);
+  const b = source.indexOf(last, a + first.length);
+  assert.ok(a >= 0 && b >= 0, first);
+  return source.slice(a, b);
+}
+function func(name) {
+  const code = source.match(new RegExp("^      function " + name + "\\([\\s\\S]*?^      }$", "m"));
+  assert.ok(code, name);
+  return code[0];
+}
+function run(snippets, value, scope) {
+  return runInNewContext(snippets.join("\n") + "\n" + value, scope);
+}
+const el = (name = "") => {
+  const set = new Set();
+  return {
+    dataset: { homeDiff: name }, style: {}, hidden: false,
+    classList: { add: k => set.add(k), remove: k => set.delete(k), contains: k => set.has(k),
+      toggle: (k,on) => on ? set.add(k) : set.delete(k) },
+  };
+};
+
+test("play canvas changes backing size only on real resize and reinstates its CSS-pixel transform", () => {
+  const writes = [];
+  const transforms = [];
+  const paints = [];
+  const height = {px:750};
+  let side = 360, widthPx = 300, heightPx = 150;
+  const canvas = { getBoundingClientRect: () => ({ width: side, height: side }),
+    get width() { return widthPx; }, set width(px) { writes.push(["w",px]); widthPx=px; },
+    get height() { return heightPx; }, set height(px) { writes.push(["h",px]); heightPx=px; }};
+  const ambient = { width:0, height:0 };
+  const win = { devicePixelRatio:2.75, visualViewport:{scale:1,width:390,get height() {return height.px;}} };
+  const state = { screen:"game" };
+  const env = { canvas, ambientCanvas:ambient, ambientCtx: {setTransform:noop},
+    ctx:{setTransform:x=>transforms.push(x)}, canvasCssSize:480, document:{hidden:false,documentElement:{style:{setProperty:noop}}},
+    window:win, elBoardSlot:{getBoundingClientRect:canvas.getBoundingClientRect}, elBoardWrapper:el(),
+    performance:{now:()=>5}, state, renderGameBoard:(t, advance)=>paints.push([t,advance]), renderResultSnapshot:noop };
+  const resize = run([section("      let viewportWidth = 0;", "      function easeInOutCubic")], "resizeCanvas",env);
+  resize();
+  assert.deepEqual(writes,[["w",720],["h",720]]);
+  assert.deepEqual(paints,[[5,false]]);
+  writes.length=0; paints.length=0;
+  for (height.px of [749,748,750]) resize();
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(paints,[]);
+  // Both DPRs round to the same backing size, but the logical transform must still change.
+  win.devicePixelRatio = 1.999;
+  resize(); assert.equal(widthPx,719); writes.length=0; paints.length=0;
+  win.devicePixelRatio = 1.998;
+  resize();
+  assert.deepEqual(writes,[]);
+  assert.equal(transforms.at(-1),1.998);
+  assert.deepEqual(paints,[[5,false]]);
+  win.devicePixelRatio=2;
+  side=359;writes.length=0;
+  resize();
+  assert.deepEqual(writes,[["w",718],["h",718]]);
+  assert.equal(env.canvasCssSize,359);
+  writes.length=0;paints.length=0;side=0;
+  resize();
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(paints,[]);
+  side=359;
+  resize(true); // The context was restored without a resize.
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(paints,[[5,false]]);
+  assert.equal(transforms.at(-1),2);
+});
+
+test("pointer acceptance and hint markers agree for both online colors, without changing actual move rules", () => {
+  const markers=[],moves=[];
+  const state={ screen:"game",busy:false,gameOver:false,mode:"online",turn:1, targetTilt:0,tilt:0,
+    online:{active:true,myColor:2},board:[[0]],hoverCell:null,anim:null };
+  const scope={state,boardFrameAt:null,boardHiddenAt:null,document:{hidden:false},BOARD_SIZE:1,EMPTY:0,BLACK:1,canvasCssSize:360,
+    isOmegaBattle:()=>false,syncOmegaBoardChassis:noop,getCameraParams:()=>({cosT:1}),
+    getCellUnit:()=>1,cellCenter:()=>({bx:0,by:0}),project3D:()=>({scale:1,x:1,y:1}),drawBoard3D:noop,
+    drawSettledDiscs:noop,ctx:{save:noop,restore:noop,beginPath:noop,clearRect:noop,fill:noop,stroke:noop,
+      ellipse:()=>markers.push(1)},getLegalMoves:()=>[{r:0,c:0}],getFlips:()=>[[0,0]],
+    getCpuColor:()=>2,cloud:{move:(r,c)=>moves.push([r,c])},executeMove:()=>moves.push("local") };
+  const api=run([func("renderGameBoard"),func("boardMove")],"({ renderGameBoard, boardMove })",scope);
+  for(const turn of [1,2]){
+    state.turn=turn;state.online.myColor=3-turn;
+    api.renderGameBoard(100);api.boardMove({r:0,c:0});
+    assert.equal(markers.length,0);
+    assert.equal(moves.length,0);
+    state.online.myColor=turn;
+    api.renderGameBoard(116);api.boardMove({r:0,c:0});
+    assert.equal(markers.length,1);
+    assert.deepEqual(moves,[[0,0]]);
+    markers.length=moves.length=0;
+  }
+  state.mode="cpu";state.turn=2;
+  api.renderGameBoard(130);api.boardMove({r:0,c:0});
+  assert.equal(markers.length,0);assert.equal(moves.length,0);
+  state.mode="pvp";
+  api.renderGameBoard(146);api.boardMove({r:0,c:0});
+  assert.equal(markers.length,1);assert.deepEqual(moves,["local"]);
+});
+
+function timer() {
+  let now=0;
+  const jobs=[];
+  const set=(fn,delay)=>{const job={fn,at:now+delay};jobs.push(job);return job;};
+  const clear=job=>{if(job)job.cancelled=true;};
+  return {now:()=>now,set,clear,run(until) {
+    for(;;){jobs.sort((a,b)=>a.at-b.at);if(!jobs.length||jobs[0].at>until)break;
+      const job=jobs.shift();now=job.at;if(!job.cancelled)job.fn();}
+    now=until;
+  }};
+}
+function screenFixture() {
+  const clock=timer(),starts=[],renders=[],shares=[];
+  const state={screen:"result",sessionId:1,mode:"cpu",gameOver:true,moveCount:32,board:[[1]],
+    pendingUnlockAnim:null,unlockVisualHold:null,unlockAnim:null};
+  const resultShareDialog={open:false,close(){this.open=false;}};
+  const env={state,document:{body:el(),hidden:false},AudioFX:{bgmEnabled:false},screenHome:el(),screenGame:el(),
+    screenResult:el(),resizeCanvas:noop,requestAnimationFrame:noop,performance:clock,setTimeout:clock.set,
+    clearTimeout:clock.clear,resultReveal:{finished:true},resultSnapshotTime:0,resultShareDialog,
+    clearResultShare:()=>shares.push("dispose"),prepareResultShare:()=>shares.push("prepare"),
+    resultBoardKey:()=>state.board.join() + ":"+state.moveCount,
+    beginResultReveal:()=>{if(!env.resultReveal)env.resultReveal={finished:false};},
+    renderResultSnapshot:(t,sound)=>renders.push([env.resultReveal?.finished,sound]),
+    triggerHomeUnlockSequence:type=>{starts.push(type);state.unlockAnim={type};state.unlockVisualHold=null;}};
+  const setScreen=run([section("      function setScreen(", "      function createInitialBoard")], "({setScreen,queueUnlock:typeof scheduleHomeUnlock === 'function' ? scheduleHomeUnlock : ()=>{}})",env);
+  return { clock,starts,renders,shares,state,env,setScreen:setScreen.setScreen,queueUnlock:setScreen.queueUnlock };
+}
+
+test("α, β and Ω reservations survive a 60ms home exit, and only one runs on re-entry", () => {
+  for(const kind of ["alpha","beta","omega"]){
+    const f=screenFixture();
+    f.state.pendingUnlockAnim=f.state.unlockVisualHold=kind;
+    f.setScreen("home");
+    f.clock.run(60);f.state.sessionId++;f.setScreen("game");f.clock.run(100);
+    assert.deepEqual(f.starts,[]);
+    assert.equal(f.state.pendingUnlockAnim,kind);
+    f.setScreen("home");f.setScreen("home");
+    f.clock.run(400);
+    assert.deepEqual(f.starts,[kind]);
+    assert.equal(f.state.pendingUnlockAnim,null);
+  }
+});
+test("leaving and returning before an old home timer expires does not run that visit's timer", () => {
+  const f=screenFixture();f.state.pendingUnlockAnim=f.state.unlockVisualHold="omega";
+  f.setScreen("home");f.clock.run(50);f.setScreen("game");f.clock.run(70);f.setScreen("home");
+  f.clock.run(90);assert.deepEqual(f.starts,[]);
+  f.clock.run(160);assert.deepEqual(f.starts,["omega"]);
+});
+test("pending unlock does not start in a hidden tab and can start once resumed", () => {
+  const f=screenFixture();f.state.pendingUnlockAnim=f.state.unlockVisualHold="alpha";
+  f.setScreen("home");f.clock.run(60);f.env.document.hidden=true;f.clock.run(100);
+  assert.deepEqual(f.starts,[]);assert.equal(f.state.pendingUnlockAnim,"alpha");
+  f.env.document.hidden=false;f.queueUnlock();f.clock.run(190);
+  assert.deepEqual(f.starts,["alpha"]);
+});
+test("result board inspection does not recreate the reveal or share, and home clears its resources", () => {
+  const f=screenFixture();f.state.screen="game";f.env.resultReveal=null;
+  f.setScreen("result");
+  assert.deepEqual(f.shares,["prepare"]);
+  const initial=f.env.resultReveal;
+  initial.finished=true;f.env.resultShareDialog.open=true;
+  f.setScreen("game");
+  assert.equal(f.env.resultShareDialog.open,false);
+  f.setScreen("result");
+  assert.equal(f.env.resultReveal,initial);
+  assert.deepEqual(f.renders,[[false,true],[true,false]]);
+  assert.deepEqual(f.shares,["prepare"]);
+  f.setScreen("game");f.setScreen("home");
+  assert.deepEqual(f.shares,["prepare","dispose"]);
+});
+test("opening a fresh result still has first reveal and share, for a new board value", () => {
+  const f=screenFixture();f.state.screen="game";f.env.resultReveal=null;
+  f.setScreen("result");const initial=f.env.resultReveal;
+  f.setScreen("game");f.state.board=[[2,1]];f.state.moveCount++;
+  f.env.resultReveal=null;
+  f.setScreen("result");
+  assert.notEqual(f.env.resultReveal,initial);
+  assert.deepEqual(f.renders,[[false,true],[false,true]]);
+});
+
+function cpuFixture() {
+  const clock=timer(),starts=[],moves=[],instances=[],calculations=[];
+  const state={sessionId:0,screen:"game",boardSize:8,turn:1,mode:"cpu",playerColor:2,
+    difficulty:"proto_omega",rotationMode:"cw",cpuTimer:null,passTimer:null,cpuUndoHistory:[],viewMode:"top"};
+  const env={state,URL,document:{hidden:false},boardHiddenAt:null,resultReveal:null, resultPresentationKey:null, resultSharePrepared:false, clearResultShare:noop, console,
+    getCpuColor:()=>1,updateGameUI:noop,setScreen:()=>{state.screen="game";},syncViewButtons:noop,countMatch:noop,
+    elPassOverlay:el(),elResultWaitBar:el(),shiftFlash:el(),advanceTurn:()=>{state.turn=2;},
+    buildBoardGeometry:noop,createInitialBoard:()=>[[0]],getFlips:()=>[[0,0]],EMPTY:0,BLACK:1,BOARD_SIZE:8,
+    chooseCpuMove:()=>{calculations.push([state.sessionId,clock.now()]);return {r:0,c:0};},executeMove:(r,c)=>{moves.push([state.sessionId,clock.now(),r,c]);state.turn=2;return true;},
+    setTimeout:clock.set,clearTimeout:clock.clear};
+  const control={mode:"normal"};
+  env.Worker=class {
+    constructor(){if(control.mode==="constructorThrows")throw new Error("injected constructor error");this.tail=clock.now();this.dead=false;instances.push(this);}
+    terminate(){this.dead=true;}
+    postMessage(msg){
+      const cb=this.onmessage,err=this.onerror,decodeErr=this.onmessageerror;const kind=control.mode;
+      if(kind==="postThrows")throw new Error("injected worker transport error");
+      if(kind==="silence")return;
+      const start=Math.max(clock.now(),this.tail);this.tail=start+1000;
+      clock.set(()=>{if(!this.dead)starts.push([msg.sessionId,clock.now()]);},start-clock.now());
+      clock.set(()=>{ // a delivery already queued at reset may still be observed
+        if(kind==="failure"){if(!this.dead)err();return;}
+        if(kind==="messageerror"){if(!this.dead)decodeErr();return;}
+        if(kind==="errorRace"){err();decodeErr();} // both deliveries were already queued
+        if(kind==="falseThenSuccess")cb({data:{sessionId:msg.sessionId,reqId:msg.reqId,ok:false}});
+        cb({data:{sessionId:msg.sessionId,reqId:msg.reqId,ok:kind!=="okFalse",
+          move:kind==="illegalMove"?{r:0,c:5}:{r:0,c:0}}});
+      },this.tail-clock.now());
+    }
+  };
+  const api=run([section("      let cpuWorker = null;", "      function populateResultData").replace("import.meta.url", '"file:///isolation/assets/js/game.js"'),func("startNewMatch")],
+    "({ start:startNewMatch, pause:typeof pauseCpuReplyTimer==='function'?pauseCpuReplyTimer:()=>{}, arm:typeof armCpuReplyTimer==='function'?armCpuReplyTimer:()=>{}, flush:typeof flushCpuTurn==='function'?flushCpuTurn:()=>{} })",env);
+  return {...api,clock,state,control,starts,moves,instances,env,calculations};
+}
+test("reset cancels an in-flight CPU job without letting its late result touch the next match", () => {
+  const f=cpuFixture();
+  f.start();f.clock.run(230);f.start();f.clock.run(1450);
+  assert.deepEqual(f.starts,[[1,220],[2,450]]);
+  assert.deepEqual(f.moves,[[2,1450,0,0]]);
+  assert.equal(f.instances[0].dead,true);
+  f.clock.run(9000);
+  assert.equal(f.moves.length,1);
+});
+test("CPU explicit error, synchronous post failure and silence recover once in the current match", () => {
+  for(const kind of ["failure","postThrows","silence"]){
+    const f=cpuFixture();f.control.mode=kind;
+    f.start();f.clock.run(12000);
+    assert.equal(f.moves.length,1,kind);
+    assert.equal(f.moves[0][0],1,kind);
+    assert.equal(f.state.busy,false,kind);
+  }
+});
+
+test("CPU watchdog cannot fall back while hidden and allows a fresh visible reply window", () => {
+  const f=cpuFixture();f.control.mode="silence";f.start();f.clock.run(300);
+  f.env.document.hidden=true;f.pause();f.clock.run(15000);
+  assert.deepEqual(f.moves,[]);
+  f.env.document.hidden=false;f.arm();f.clock.run(20999);
+  assert.deepEqual(f.moves,[]);
+  f.clock.run(21000);assert.deepEqual(f.moves,[[1,21000,0,0]]);
+});
+test("offline visual time excludes a hidden interval; replacement, online, and game fields are not rewound", () => {
+  const restored={},surface=id=>({addEventListener:(event,fn)=>{assert.equal(event,"contextrestored");restored[id]=fn;}}),jobs=[];
+  const scope={canvas:surface("board"),ambientCanvas:surface("ambient"),resultSnapshotCanvas:surface("result"),
+    emblemCanvas:surface("emblem"),resizeCanvas:x=>jobs.push(x),renderHomeEmblem:()=>jobs.push("home"),
+    boardFrameAt:123,pauseCpuReplyTimer:noop,armCpuReplyTimer:noop,flushCpuTurn:noop,scheduleHomeUnlock:noop,state:{screen:"game",sessionId:2,mode:"pvp",anim:{startTime:100},turn:1,moveCount:7},
+    document:{hidden:false},performance:{now:()=>0},cloud:{reconnect:noop},syncResultRevealVisibility:noop};
+  const hooks=section('      document.addEventListener("visibilitychange"', '      // Online status and long localized labels');
+  const all = source.includes("      let boardHiddenAt")
+    ? section("      let boardHiddenAt", '      document.addEventListener("visibilitychange"') + hooks : hooks;
+  scope.document.addEventListener=(key,fn)=>{scope.visibility=fn;};
+  let now=140;scope.performance.now=()=>now;scope.document.hidden=true;scope.visibilityState="hidden";
+  run([all],"true",scope);
+  scope.visibility();now=1140;scope.document.hidden=false;scope.visibility();
+  assert.equal(scope.state.anim.startTime,1100);
+  assert.equal(scope.state.turn,1);assert.equal(scope.state.moveCount,7);
+  now=1200;scope.document.hidden=true;scope.visibility();
+  scope.state.anim={startTime:1700};now=2200;scope.document.hidden=false;scope.visibility();
+  assert.equal(scope.state.anim.startTime,2200);
+  scope.state.mode="online";scope.state.anim={startTime:2310};
+  now=2350;scope.document.hidden=true;scope.visibility();now=4350;scope.document.hidden=false;scope.visibility();
+  assert.equal(scope.state.anim.startTime,2310);
+  assert.equal(scope.boardFrameAt,null);
+  assert.deepEqual(Object.keys(restored),["board","ambient","result","emblem"]);
+  scope.document.hidden=true;restored.board();assert.deepEqual(jobs,[]);
+  scope.document.hidden=false;scope.visibility();restored.board();restored.result();restored.emblem();
+  assert.deepEqual(jobs,[true,true,true]);
+  scope.state.screen="home";restored.emblem();assert.deepEqual(jobs,[true,true,true,"home"]);
+});
+
+test("restorative paint cannot finish a turn; settled play still completes once", () => {
+  const state={screen:"game",mode:"pvp",turn:1,busy:true,gameOver:false,tilt:0,targetTilt:0};
+  let commits=0,paint=0;
+  state.anim={type:"shift",startTime:0,duration:440,dir:1,fromBoard:[[1]],onDone(){
+    commits++;state.anim=null;
+  }};
+  const env={state,boardFrameAt:0,boardHiddenAt:null,document:{hidden:false},EMPTY:0,BOARD_SIZE:1,canvasCssSize:360,ctx:{clearRect:noop},
+    isOmegaBattle:()=>false,syncOmegaBoardChassis:noop,getCameraParams:()=>({}),getCellUnit:()=>1,
+    getNextMap:()=>[[[0,0]]],cellCenter:()=>({bx:0,by:0}),drawBoard3D:noop,
+    drawSettledDiscs:()=>paint++,drawDisc3D:()=>paint++};
+  const render=run([func("renderGameBoard"),func("easeInOutCubic")],"renderGameBoard",env);
+  render(600,false);
+  assert.equal(paint,1);assert.equal(commits,0);
+  render(600);
+  render(616);
+  assert.equal(paint,3);assert.equal(commits,1);
+});
+test("camera inclination at the same elapsed time matches 60Hz and 120Hz", () => {
+  function measure(rate) {
+    const state={screen:"game",mode:"pvp",busy:true,gameOver:false,tilt:0,targetTilt:1,anim:null};
+    const env={state,boardFrameAt:0,boardHiddenAt:null,document:{hidden:false},canvasCssSize:360,ctx:{clearRect:noop},isOmegaBattle:()=>false,
+      syncOmegaBoardChassis:noop,getCameraParams:()=>({}),getCellUnit:()=>1,drawBoard3D:noop,drawSettledDiscs:noop};
+    const render=run([func("renderGameBoard")],"renderGameBoard",env);
+    for(let i=1;i<=rate/10;i++)render(i*1000/rate);
+    return state.tilt;
+  }
+  assert.ok(Math.abs(measure(60)-0.648701968384) < 1e-10);
+  assert.ok(Math.abs(measure(120)-measure(60)) < 1e-10);
+});
+test("explicit result replay stays available and does not rebuild share data", () => {
+  const state={screen:"result",gameOver:true};let trigger;
+  const shown=[],renders=[];
+  const scope={state,resultReveal:{finished:true},resultReplayButton:{addEventListener(_,f){trigger=f;}},
+    performance:{now:()=>210},beginResultReveal:(now,manual)=>shown.push([now,manual]),
+    renderResultSnapshot:(now,sound)=>renders.push([now,sound])};
+  run([section('      resultReplayButton?.addEventListener("click"', '      function updateGameUI')],"true",scope);
+  trigger();
+  assert.deepEqual(shown,[[210,true]]);assert.deepEqual(renders,[[210,true]]);
+  scope.state.screen="game";trigger();assert.equal(shown.length,1);
+});
+
+for (const kind of ["failure","messageerror","okFalse","illegalMove","postThrows","absent","constructorThrows","silence","normal"]) {
+  test("background CPU " + kind + " settles once, only in the visible current turn", () => {
+    const f=cpuFixture();
+    f.control.mode=kind;
+    if (kind==="absent") f.env.Worker=undefined;
+    f.start();
+    f.clock.run(200);
+    f.env.document.hidden=true;f.pause();
+    f.clock.run(3000);
+    assert.deepEqual(f.moves,[],kind + " moved while hidden");
+    assert.deepEqual(f.calculations,[],kind + " searched on the main thread while hidden");
+    assert.equal(f.state.busy,true);
+    f.env.boardHiddenAt=200;f.env.document.hidden=false;f.flush();
+    assert.deepEqual(f.moves,[],kind+" moved before the visible event");
+    f.env.boardHiddenAt=null;f.arm();f.flush();
+    f.clock.run(3000);
+    if(kind==="silence") {
+      assert.deepEqual(f.moves,[]);
+      f.clock.run(9000);
+    }
+    assert.equal(f.moves.length,1,kind);
+    assert.equal(f.moves[0][0],1,kind);
+    assert.deepEqual(f.moves[0].slice(2),[0,0]);
+    assert.equal(f.calculations.length,kind==="normal" ? 0 : 1,kind);
+    f.arm();f.flush();f.clock.run(15000);
+    assert.equal(f.moves.length,1,kind);
+  });
+}
+
+test("queued fallback from a previous hidden match loses to reset; queued event races don't affect the new turn", () => {
+  const f=cpuFixture();
+  f.control.mode="okFalse";
+  f.start();f.clock.run(200);f.env.document.hidden=true;f.pause();
+  f.clock.run(1300);assert.equal(f.moves.length,0);
+  f.control.mode="normal";
+  f.start();f.clock.run(1600);
+  f.env.document.hidden=false;f.arm();f.flush();f.clock.run(1600);
+  assert.equal(f.moves.length,0);
+  f.clock.run(2520);
+  assert.deepEqual(f.moves,[[2,2520,0,0]]);
+  assert.equal(f.calculations.length,0);
+});
+
+test("twice-failed Worker and a late same-request success don't duplicate fallback or the active turn", () => {
+  const f=cpuFixture();
+  f.control.mode="errorRace";
+  f.start();f.clock.run(200);f.env.document.hidden=true;f.pause();
+  f.clock.run(1300);assert.equal(f.moves.length,0);
+  assert.equal(f.calculations.length,0);
+  f.env.document.hidden=false;f.arm();f.flush();f.clock.run(15000);
+  assert.deepEqual(f.moves,[[1,1300,0,0]]);
+  assert.deepEqual(f.calculations,[[1,1300]]);
+});
+
+test("late background rAF cannot finalize a local turn before the visible event; online timing is unchanged", () => {
+  for (const mode of ["pvp","cpu","online"]) {
+    let commits=0,paint=0;
+    const state={screen:"game",mode,turn:1,busy:true,gameOver:false,tilt:0,targetTilt:0};
+    state.anim={type:"shift",startTime:100,duration:440,dir:1,fromBoard:[[1]],onDone(){
+      commits++;state.turn=2;state.anim=null;
+    }};
+    const env={state,boardFrameAt:0,boardHiddenAt:140,document:{hidden:true},resultReveal:null,rafId:null,
+      renderAmbient:noop,renderHomeEmblem:noop,requestAnimationFrame:noop,
+      EMPTY:0,BOARD_SIZE:1,canvasCssSize:360,ctx:{clearRect:noop},isOmegaBattle:()=>false,
+      syncOmegaBoardChassis:noop,getCameraParams:()=>({}),getCellUnit:()=>1,getNextMap:()=>[[[0,0]]],
+      cellCenter:()=>({bx:0,by:0}),drawBoard3D:noop,drawSettledDiscs:()=>paint++,drawDisc3D:()=>paint++};
+    const tick=run([func("renderGameBoard"),func("tick"),func("easeInOutCubic")],"tick",env);
+    tick(600);
+    if(mode==="online"){assert.equal(commits,1);assert.equal(state.turn,2);continue;}
+    assert.equal(commits,0);assert.equal(paint,0);assert.equal(state.turn,1);
+    env.document.hidden=false;tick(1100); // dispatched before its visibilitychange handler
+    assert.equal(commits,0);assert.equal(state.turn,1);
+    state.anim.startTime+=960;env.boardHiddenAt=null;
+    tick(1499);assert.equal(commits,0);assert.equal(state.turn,1);
+    tick(1500);tick(1516);assert.equal(commits,1);assert.equal(state.turn,2);
+  }
+});
+
+test("an accepted failure is not replaced by a later success from the same live Worker", () => {
+  const f=cpuFixture();
+  f.control.mode="falseThenSuccess";
+  f.start();f.clock.run(200);f.env.document.hidden=true;f.pause();
+  f.clock.run(3000);
+  assert.deepEqual(f.moves,[]);
+  assert.deepEqual(f.calculations,[]);
+  f.env.document.hidden=false;f.arm();f.flush();
+  assert.deepEqual(f.moves,[[1,3000,0,0]]);
+  assert.deepEqual(f.calculations,[[1,3000]]);
+  assert.equal(f.instances[0].dead,false);
+});
