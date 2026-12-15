@@ -1745,12 +1745,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const cy = rect.top + rect.height * 0.5;
         const maxR = Math.max(window.innerWidth, window.innerHeight) * (isBeta ? 0.72 : 0.48);
 
-        // Shockwave rings
+        // Shockwave rings (Home-only; ordinary ambient ripples share the list).
         const ringColors = isBeta
           ? ["rgba(250, 204, 21, 0.95)", "rgba(239, 68, 68, 0.9)", "rgba(255, 255, 255, 0.85)", "rgba(249, 115, 22, 0.85)"]
           : ["rgba(239, 68, 68, 0.9)", "rgba(249, 115, 22, 0.8)"];
         ringColors.forEach((col, i) => {
           ripples.push({
+            homeUnlock: true,
             x: cx,
             y: cy,
             r: 10 + i * 18,
@@ -1799,11 +1800,50 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       }
 
-      function finishHomeUnlockSequence() {
-        if (state.unlockSafetyTimer) {
-          clearTimeout(state.unlockSafetyTimer);
+      function isTimedHomeUnlock(ua) {
+        return ua?.type === "alpha" || ua?.type === "beta";
+      }
+
+      function clearHomeUnlockSafety() {
+        if (state.unlockSafetyTimer !== null) clearTimeout(state.unlockSafetyTimer);
+        state.unlockSafetyTimer = null;
+      }
+
+      function armHomeUnlockSafety(ua, now) {
+        clearHomeUnlockSafety();
+        if (state.screen !== "home" || state.unlockAnim !== ua || document.hidden || ua.pausedAt !== null) return;
+        const token = setTimeout(() => {
+          if (state.unlockSafetyTimer !== token || state.unlockAnim !== ua || state.screen !== "home") return;
           state.unlockSafetyTimer = null;
+          if (!document.hidden && ua.pausedAt === null) finishHomeUnlockSequence();
+        }, Math.max(0, ua.startTime + ua.duration + 60 - now));
+        state.unlockSafetyTimer = token;
+      }
+
+      function homeUnlockFrameBlocked(now) {
+        const ua = state.unlockAnim;
+        return isTimedHomeUnlock(ua) && (document.hidden || ua.pausedAt !== null || now < ua.paintNotBefore);
+      }
+
+      function syncHomeUnlockVisibility(now) {
+        const ua = state.unlockAnim;
+        if (state.screen !== "home" || !isTimedHomeUnlock(ua)) return;
+        if (document.hidden) {
+          ua.pausedAt ??= now;
+          clearHomeUnlockSafety();
+        } else if (ua.pausedAt !== null) {
+          const gap = Math.max(0, now - Math.max(ua.pausedAt, ua.startTime));
+          if (state.homePerimeterRedUntil === ua.startTime + ua.duration) state.homePerimeterRedUntil += gap;
+          ua.startTime += gap;
+          ua.lastEmberAt += gap;
+          ua.paintNotBefore = now;
+          ua.pausedAt = null;
+          armHomeUnlockSafety(ua, now);
         }
+      }
+
+      function finishHomeUnlockSequence() {
+        clearHomeUnlockSafety();
         state.unlockAnim = null;
         state.cancelUnlock = null;
         state.unlockVisualHold = null;
@@ -2148,7 +2188,6 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           triggerOmegaUnlockSequence();
           return;
         }
-        if (state.unlockSafetyTimer) clearTimeout(state.unlockSafetyTimer);
         const isBeta = type === "beta";
         const duration = isBeta ? 4000 : 3000;
         const breakAt = isBeta ? 1550 : 1350;
@@ -2165,7 +2204,10 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           duration,
           breakAt,
           revealed: false,
-          lastEmberAt: now
+          lastEmberAt: now,
+          pausedAt: null,
+          paintNotBefore: now,
+          veilUntilElapsed: null
         };
         state.cancelUnlock = finishHomeUnlockSequence;
         state.homePerimeterRedUntil = now + duration;
@@ -2194,9 +2236,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         if (isBeta) AudioFX.playUnlockAlertBeta();
         else AudioFX.playUnlockAlertAlpha();
 
-        state.unlockSafetyTimer = setTimeout(() => {
-          finishHomeUnlockSequence();
-        }, duration + 60);
+        armHomeUnlockSafety(state.unlockAnim, now);
       }
 
       function setScreen(nextScreen) {
@@ -2206,6 +2246,11 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           homeUnlockTimer = null;
           homeUnlockVisit++;
           state.cancelUnlock?.();
+          unlockRays.length = 0;
+          unlockSparks.length = 0;
+          for (let i = ripples.length - 1; i >= 0; i--) {
+            if (ripples[i].homeUnlock) ripples.splice(i, 1);
+          }
         }
         if (previous === "result" && nextScreen !== "result") {
           if (nextScreen === "game") {
@@ -5567,6 +5612,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function renderAmbient(now) {
+        if (state.screen === "home" && homeUnlockFrameBlocked(now)) return;
         const w = window.innerWidth;
         const h = window.innerHeight;
         ambientCtx.clearRect(0, 0, w, h);
@@ -5592,12 +5638,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
                 void screenHome.offsetWidth;
                 screenHome.classList.add("unlock-screen-shake");
                 elUnlockFlashVeil.style.background = "radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.52), rgba(250, 204, 21, 0.34) 45%, rgba(239, 68, 68, 0.22) 80%)";
-                setTimeout(() => {
-                  if (state.unlockAnim) {
-                    elUnlockFlashVeil.style.background = "radial-gradient(circle at 50% 60%, rgba(250, 204, 21, 0.24), rgba(239, 68, 68, 0.18) 55%, rgba(0,0,0,0.32) 100%)";
-                  }
-                }, 220);
+                ua.veilUntilElapsed = elapsed + 220;
               }
+            }
+
+            if (ua.isBeta && ua.veilUntilElapsed !== null && elapsed >= ua.veilUntilElapsed) {
+              ua.veilUntilElapsed = null;
+              elUnlockFlashVeil.style.background = "radial-gradient(circle at 50% 60%, rgba(250, 204, 21, 0.24), rgba(239, 68, 68, 0.18) 55%, rgba(0,0,0,0.32) 100%)";
             }
 
             // Beta解放後の継続ゴールド火花エフェクト
@@ -5806,7 +5853,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       // トップオセロアイコン：盤面中央4マスのように四角く時計回りシフト
       // ================================================================
       function renderHomeEmblem(now) {
-        if (state.screen !== "home") return;
+        if (state.screen !== "home" || homeUnlockFrameBlocked(now)) return;
         const c = emblemCtx;
         const w = emblemCanvas.width;
         const h = emblemCanvas.height;
@@ -6923,6 +6970,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       document.addEventListener("visibilitychange", () => {
         const now = performance.now();
         syncResultRevealVisibility(now);
+        if (state.screen === "home") syncHomeUnlockVisibility(now);
         if (document.hidden) {
           boardHiddenAt ??= now;
           pauseCpuReplyTimer();

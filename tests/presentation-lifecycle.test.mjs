@@ -124,7 +124,7 @@ function screenFixture() {
   const state={screen:"result",sessionId:1,mode:"cpu",gameOver:true,moveCount:32,board:[[1]],
     pendingUnlockAnim:null,unlockVisualHold:null,unlockAnim:null};
   const resultShareDialog={open:false,close(){this.open=false;}};
-  const env={state,document:{body:el(),hidden:false},AudioFX:{bgmEnabled:false},screenHome:el(),screenGame:el(),
+  const env={state,ripples:[],unlockRays:[],unlockSparks:[],document:{body:el(),hidden:false},AudioFX:{bgmEnabled:false},screenHome:el(),screenGame:el(),
     screenResult:el(),resizeCanvas:noop,requestAnimationFrame:noop,performance:clock,setTimeout:clock.set,
     clearTimeout:clock.clear,resultReveal:{finished:true},resultSnapshotTime:0,resultShareDialog,
     clearResultShare:()=>shares.push("dispose"),prepareResultShare:()=>shares.push("prepare"),
@@ -409,3 +409,118 @@ test("an accepted failure is not replaced by a later success from the same live 
   assert.deepEqual(f.calculations,[[1,3000]]);
   assert.equal(f.instances[0].dead,false);
 });
+
+
+function homeLifecycleFixture(src) {
+  const f = name => src.match(new RegExp("^      function " + name + "\\([\\s\\S]*?^      }$", "m"))?.[0];
+  const begin=src.indexOf('      document.addEventListener("visibilitychange"');
+  const end=src.indexOf('      // Online status and long localized labels',begin);
+  if(begin<0||end<0) throw Error("visibility extraction");
+  const hooks=src.slice(begin,end);
+  const funcs=["finishHomeUnlockSequence","clearHomeUnlockSafety","armHomeUnlockSafety","isTimedHomeUnlock","homeUnlockFrameBlocked","syncHomeUnlockVisibility",
+    "triggerHomeUnlockSequence","setScreen","scheduleHomeUnlock","sampleRoundedRectPerimeter","renderAmbient","renderHomeEmblem","easeInOutCubic","tick"].map(f).filter(Boolean);
+  const burstScript=f("spawnUnlockBurst").replace("function spawnUnlockBurst", "function realSpawnUnlockBurst");
+  const clock={now:0,sequence:0,jobs:new Map(),cancelled:[]};
+  clock.set=(callback,delay)=>{const id=++clock.sequence;clock.jobs.set(id,{callback,due:clock.now+delay});return id;};
+  clock.clear=id=>{const j=clock.jobs.get(id);if(j)clock.cancelled.push(j);clock.jobs.delete(id);};
+  clock.to=t=>{for(;;){const upcoming=[...clock.jobs].filter(([,x])=>x.due<=t).sort((a,b)=>a[1].due-b[1].due||a[0]-b[0])[0];if(!upcoming)break;
+    const [id,j]=upcoming;clock.now=j.due;clock.jobs.delete(id);j.callback();}clock.now=t;};
+  const log={burst:[],ctx:[],homeUI:[],opa:[],board:[],emblem:[],bgm:[],rafs:0};
+  const box=()=>{const classes=new Set();return {offsetWidth:200,style:{},classList:{add:(...v)=>v.forEach(k=>classes.add(k)),remove:(...v)=>v.forEach(k=>classes.delete(k)),toggle:(k,v)=>v?classes.add(k):classes.delete(k),contains:k=>classes.has(k)},getBoundingClientRect:()=>({left:10,top:20,width:30,height:40})};};
+  const state={screen:"home",mode:"cpu",unlockAnim:null,unlockVisualHold:null,pendingUnlockAnim:null,unlockSafetyTimer:null,cancelUnlock:null,
+    homePerimeterTarget:0,homePerimeterPos:0,homePerimeterPulse:0,homePerimeterRedUntil:0};
+  const document={hidden:false,visibilityState:"visible",body:box(), addEventListener(n,fn){if(n==="visibilitychange")this.visible=fn;}};
+  const noop=()=>{};
+  const aux={addEventListener:noop,width:260,height:260};const env={WHITE:2,BLACK:1,state,document,canvas:aux,ambientCanvas:aux,resultSnapshotCanvas:aux,emblemCanvas:aux,window:{innerWidth:390,innerHeight:844},performance:{now:()=>clock.now},T:()=>({}),
+    AudioFX:{bgmEnabled:false,ctx:null,stopBgm:()=>log.bgm.push("stop"),startBgmIfEnabled:noop,playUnlockAlertAlpha:noop,playUnlockAlertBeta:noop},
+    syncHomeUI:()=>log.homeUI.push([state.screen,clock.now]),log,clock, setTimeout:clock.set,clearTimeout:clock.clear,
+    requestAnimationFrame:()=>++log.rafs,renderGameBoard:n=>log.board.push([state.screen,n]),resizeCanvas:noop,
+    syncResultRevealVisibility:noop,pauseCpuReplyTimer:noop,armCpuReplyTimer:noop,flushCpuTurn:noop,cloud:{reconnect:noop},
+    clearResultShare:noop,renderResultSnapshot:noop,beginResultReveal:noop,resultBoardKey:()=>1,prepareResultShare:noop,resultShareDialog:{open:false},
+    triggerOmegaUnlockSequence:()=>{state.unlockAnim={type:"omega",startTime:clock.now,duration:60000};},
+    unlockRays:[],unlockSparks:[],ripples:[],omegaBgLightning:{nextAt:0},isOmegaBattle:()=>false,
+    ambientCtx:new Proxy({clearRect:()=>log.ctx.push([state.screen,clock.now])},{get:(o,k)=>o[k]??noop}),
+    emblemCtx:new Proxy({clearRect:()=>log.emblem.push([state.screen,clock.now]),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop}),
+  };
+  for (const id of ["screenHome","screenGame","screenResult","elUnlockOverlay","elUnlockFlashVeil","btnProtoAlpha","btnProtoBeta","elUnlockBanner","elUnlockBannerKicker","elUnlockBannerTitle","elUnlockBannerSub"])env[id]=box();
+  const compiled=Function(...Object.keys(env),["let resultReveal=null,resultSnapshotTime=0,rafId=null,homeUnlockTimer=null,homeUnlockVisit=0,resultSharePrepared=false,resultPresentationKey=null,boardFrameAt=null,boardHiddenAt=null,canvasRestorePending=false,emblemRestorePending=false;",...funcs,burstScript,"function spawnUnlockBurst(el,b){log.burst.push([b,clock.now]);realSpawnUnlockBurst(el,b);}",hooks,"return {triggerHomeUnlockSequence,setScreen,tick};"].join("\n"))(...Object.values(env));
+  function hidden(value, at, dispatch=true) {
+    clock.to(at);document.hidden=value;document.visibilityState=value?"hidden":"visible";if(dispatch)document.visible();
+  }
+  return {...compiled,env,clock,state,log,hidden, start(type,at=100){clock.to(at);compiled.triggerHomeUnlockSequence(type);},
+    frame(now,when=now){clock.to(when);compiled.tick(now);}, overlay:env.elUnlockOverlay, veil:env.elUnlockFlashVeil};
+}
+function homeLifecycleChecks(fixture, src) {
+ const check=(b,t)=>{if(!b)throw Error(t);};
+ const tests=[
+  ["alpha queued hidden rAF and visible event ordering",() => {
+    const f=fixture(src);f.start("alpha");f.frame(1040);const count=f.log.ctx.length;
+    f.hidden(true,1100);f.frame(2500);check(f.state.unlockAnim&&!f.state.unlockAnim.revealed,"hidden rAF reveals/consumes");
+    check(f.log.ctx.length===count&&f.log.emblem.length===count,"hidden effect clears canvas");
+    f.hidden(false,4100,false);f.frame(4100);check(f.state.unlockAnim&&!f.state.unlockAnim.revealed,"rAF before visible handler advances");
+    f.env.document.visible();f.frame(1080,4100);check(f.log.ctx.length===count&&f.log.emblem.length===count,"old timestamp clears new frame");
+    f.frame(4449);check(f.log.burst.length===0,"early alpha reveal");
+    f.frame(4450);check(f.log.burst.length===1&&!f.overlay.classList.contains("hidden"),"lost alpha break after resume");
+    f.frame(6100);check(!f.state.unlockAnim&&f.log.burst.length===1,"alpha cutoff or replay");
+  }],
+  ["no hidden rAF: real safety timer alone",()=>{
+    const f=fixture(src);f.start("alpha");f.hidden(true,700);f.clock.to(5000);
+    check(f.state.unlockAnim&&!f.overlay.classList.contains("hidden"),"hidden safety timer consumes animation");
+    f.hidden(false,5000);f.frame(5750);check(f.log.burst.length===1&&!!f.state.unlockAnim,"resume never rendered reveal");
+    f.frame(7400);check(!f.state.unlockAnim,"resume never completes");
+  }],
+  ["beta flash does not mutate a later alpha instance",()=>{
+    const f=fixture(src);f.start("beta");f.frame(1650);check(f.log.burst.length===1,"beta reveal missing");
+    f.clock.to(1700);f.setScreen("game");f.clock.to(1720);f.setScreen("home");f.start("alpha",1740);
+    const current=f.veil.style.background;const detached=f.clock.cancelled[0];
+    f.clock.to(1870);check(f.veil.style.background===current,"registered older beta timer mutated newer alpha");
+    if(detached)detached.callback(); // additionally inject a callback already taken by a scheduler
+    check(f.state.unlockAnim?.type==="alpha","old safety callback cleared newer alpha");
+  }],
+  ["leaving Home never unlocks over a game or stale frame",()=>{
+    const f=fixture(src);f.start("alpha");f.hidden(true,800);f.setScreen("game");const ui=f.log.homeUI.length;
+    f.hidden(false,4500);f.frame(820,4510);
+    check(f.state.screen==="game"&&!f.state.unlockAnim&&f.log.burst.length===0&&f.log.homeUI.length===ui,"post-exit Home mutation");
+  }],
+  ["revealed beta particles do not reach a game canvas; ordinary ripple remains",()=>{
+    const f=fixture(src);f.start("beta");f.frame(1650);check(f.env.unlockRays.length>0&&f.env.unlockSparks.length>0&&f.env.ripples.length>0,"no real beta particles");
+    const ordinary={x:10,y:10,r:10,maxR:100,alpha:1,color:"red"};f.env.ripples.push(ordinary);
+    f.clock.to(1700);f.setScreen("game");f.frame(1740);
+    check(f.env.unlockRays.length===0&&f.env.unlockSparks.length===0&&f.env.ripples.length===1,"stale Home particles reach another screen");
+    check(f.env.ripples[0]===ordinary&&ordinary.r>10,"ordinary ambient ripple dropped");
+  }],
+  ["visible alpha and beta still reveal once and terminate",()=>{
+    for(const [type,reveal,end] of [["alpha",1450,3100],["beta",1650,4100]]){
+      const f=fixture(src);f.start(type);f.frame(reveal-1);check(f.log.burst.length===0,"early reveal");
+      f.frame(reveal);f.frame(reveal+221);check(f.log.burst.length===1,"wrong reveal count");
+      f.frame(end);check(!f.state.unlockAnim,"did not finish at expected duration");
+    }
+  }],
+  ["visible safety remains when frame delivery is absent",()=>{
+    const f=fixture(src);f.start("alpha");f.clock.to(3159);check(!!f.state.unlockAnim,"premature safety");f.clock.to(3160);check(!f.state.unlockAnim,"safety did not clean up");
+  }],
+  ["beta veil waits its own remaining visual interval through hide",()=>{
+    const f=fixture(src);f.start("beta");f.frame(1650);const bright=f.veil.style.background;
+    f.hidden(true,1700);f.clock.to(6100);check(f.veil.style.background===bright,"hidden beta fade");
+    f.hidden(false,6100);f.frame(6269);check(f.veil.style.background===bright,"early resumed beta fade");
+    f.frame(6270);check(f.veil.style.background!==bright,"missing resumed beta fade");
+  }],
+  ["repeated visibility and detached safety never double complete active alpha",()=>{
+    const f=fixture(src);f.start("alpha");f.hidden(true,800);f.hidden(true,1000);f.hidden(false,2800);f.hidden(false,2800);
+    const stale=f.clock.cancelled[0];if(stale)stale.callback();
+    check(f.state.unlockAnim?.type==="alpha","detached safety killed live alpha");
+    f.frame(3450);check(f.log.burst.length===1,"repeat visibility shifted break time");
+    f.hidden(true,3500);f.hidden(false,4500);f.frame(6099);check(!!f.state.unlockAnim,"second hide counted as elapsed");
+    f.frame(6100);f.frame(6260);check(!f.state.unlockAnim&&f.log.burst.length===1,"repeated resume duplicated reveal or forgot cleanup");
+  }],
+  ["omega remains its own sequence on visibility",()=>{
+    const f=fixture(src);f.start("omega");f.hidden(true,500);f.hidden(false,5000);
+    check(f.state.unlockAnim?.type==="omega"&&f.state.unlockAnim.startTime===100,"omega clock changed");
+  }],
+ ];
+ return tests.map(([name,fn])=>{try{fn();return {name,pass:true};}catch(e){return {name,pass:false,why:e.message};}});
+}
+// Exercise the frozen app's individual Home functions with injected DOM/Canvas/clock only.
+for (const outcome of homeLifecycleChecks(homeLifecycleFixture, source)) {
+  test("active Home unlock: " + outcome.name, () => assert.ok(outcome.pass, outcome.why));
+}
