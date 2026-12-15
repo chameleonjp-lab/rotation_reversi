@@ -6985,10 +6985,10 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         boardFrameAt = null;
         armCpuReplyTimer();
         if (state.screen === "home") scheduleHomeUnlock();
-        if (canvasRestorePending) {
-          canvasRestorePending = false;
-          resizeCanvas(true);
-        }
+        // DPR or the slot can change while hidden without a resize event.
+        const restoredCanvas = canvasRestorePending;
+        canvasRestorePending = false;
+        resizeCanvas(restoredCanvas);
         if (emblemRestorePending) {
           emblemRestorePending = false;
           if (state.screen === "home") renderHomeEmblem(now);
@@ -7006,6 +7006,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       emblemCanvas.addEventListener("contextrestored", () => {
         if (document.hidden) emblemRestorePending = true;
         else if (state.screen === "home") renderHomeEmblem(performance.now());
+      });
+
+      window.addEventListener("pageshow", (event) => {
+        if (!event.persisted) return;
+        if (document.hidden) canvasRestorePending = true;
+        else resizeCanvas(true);
       });
 
       // Online status and long localized labels can change the slot without resizing the viewport.

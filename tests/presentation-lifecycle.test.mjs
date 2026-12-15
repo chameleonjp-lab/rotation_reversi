@@ -254,7 +254,7 @@ test("offline visual time excludes a hidden interval; replacement, online, and g
   const scope={canvas:surface("board"),ambientCanvas:surface("ambient"),resultSnapshotCanvas:surface("result"),
     emblemCanvas:surface("emblem"),resizeCanvas:x=>jobs.push(x),renderHomeEmblem:()=>jobs.push("home"),
     boardFrameAt:123,pauseCpuReplyTimer:noop,armCpuReplyTimer:noop,flushCpuTurn:noop,scheduleHomeUnlock:noop,state:{screen:"game",sessionId:2,mode:"pvp",anim:{startTime:100},turn:1,moveCount:7},
-    document:{hidden:false},performance:{now:()=>0},cloud:{reconnect:noop},syncResultRevealVisibility:noop};
+    document:{hidden:false},window:{addEventListener:noop},performance:{now:()=>0},cloud:{reconnect:noop},syncResultRevealVisibility:noop};
   const hooks=section('      document.addEventListener("visibilitychange"', '      // Online status and long localized labels');
   const all = source.includes("      let boardHiddenAt")
     ? section("      let boardHiddenAt", '      document.addEventListener("visibilitychange"') + hooks : hooks;
@@ -272,6 +272,8 @@ test("offline visual time excludes a hidden interval; replacement, online, and g
   assert.equal(scope.state.anim.startTime,2310);
   assert.equal(scope.boardFrameAt,null);
   assert.deepEqual(Object.keys(restored),["board","ambient","result","emblem"]);
+  assert.deepEqual(jobs,[false,false,false]);
+  jobs.length=0;
   scope.document.hidden=true;restored.board();assert.deepEqual(jobs,[]);
   scope.document.hidden=false;scope.visibility();restored.board();restored.result();restored.emblem();
   assert.deepEqual(jobs,[true,true,true]);
@@ -431,7 +433,7 @@ function homeLifecycleFixture(src) {
     homePerimeterTarget:0,homePerimeterPos:0,homePerimeterPulse:0,homePerimeterRedUntil:0};
   const document={hidden:false,visibilityState:"visible",body:box(), addEventListener(n,fn){if(n==="visibilitychange")this.visible=fn;}};
   const noop=()=>{};
-  const aux={addEventListener:noop,width:260,height:260};const env={WHITE:2,BLACK:1,state,document,canvas:aux,ambientCanvas:aux,resultSnapshotCanvas:aux,emblemCanvas:aux,window:{innerWidth:390,innerHeight:844},performance:{now:()=>clock.now},T:()=>({}),
+  const aux={addEventListener:noop,width:260,height:260};const env={WHITE:2,BLACK:1,state,document,canvas:aux,ambientCanvas:aux,resultSnapshotCanvas:aux,emblemCanvas:aux,window:{innerWidth:390,innerHeight:844,addEventListener:noop},performance:{now:()=>clock.now},T:()=>({}),
     AudioFX:{bgmEnabled:false,ctx:null,stopBgm:()=>log.bgm.push("stop"),startBgmIfEnabled:noop,playUnlockAlertAlpha:noop,playUnlockAlertBeta:noop},
     syncHomeUI:()=>log.homeUI.push([state.screen,clock.now]),log,clock, setTimeout:clock.set,clearTimeout:clock.clear,
     requestAnimationFrame:()=>++log.rafs,renderGameBoard:n=>log.board.push([state.screen,n]),resizeCanvas:noop,
@@ -524,3 +526,62 @@ function homeLifecycleChecks(fixture, src) {
 for (const outcome of homeLifecycleChecks(homeLifecycleFixture, source)) {
   test("active Home unlock: " + outcome.name, () => assert.ok(outcome.pass, outcome.why));
 }
+
+function restoredBoardFixture() {
+  const listeners = {}, page = {}, paints = [], transforms = [];
+  const canvas = { width:300, height:150, addEventListener:noop, getBoundingClientRect:()=>({width:360,height:360}) };
+  const document = { hidden:false, documentElement:{style:{setProperty:noop}},
+    addEventListener:(type,fn)=>{ listeners[type] = fn; } };
+  const window = { devicePixelRatio:1, innerWidth:390, innerHeight:750,
+    addEventListener:(type,fn)=>{ page[type] = fn; } };
+  const state = { screen:"game", mode:"pvp", turn:1, moveCount:7, anim:null };
+  const otherSurface = { addEventListener:noop };
+  const ambientCanvas = { width:0,height:0,addEventListener:noop };
+  const scope = {canvas, document, window, state, canvasCssSize:480, boardFrameAt:null,
+    elBoardSlot:canvas, elBoardWrapper:el(), ctx:{setTransform:value=>transforms.push(value)},
+    ambientCanvas, ambientCtx:{setTransform:noop}, resultSnapshotCanvas:otherSurface, emblemCanvas:otherSurface,
+    performance:{now:()=>400}, renderGameBoard:(_time,advance)=>paints.push(advance), renderResultSnapshot:noop,
+    renderHomeEmblem:noop, syncResultRevealVisibility:noop, syncHomeUnlockVisibility:noop,
+    pauseCpuReplyTimer:noop,armCpuReplyTimer:noop,flushCpuTurn:noop,scheduleHomeUnlock:noop,cloud:{reconnect:noop} };
+  const hooks = section("      let boardHiddenAt", "      // Online status and long localized labels");
+  const initialSize = run([func("resizeCanvas"), "let viewportWidth=0, viewportHeight=0, boardBackingDpr=0;", hooks], "resizeCanvas", scope);
+  initialSize(); paints.length = 0; transforms.length = 0;
+  return {canvas,window,document,visibility:()=>listeners.visibilitychange(),dispatchPageShow:persisted=>page.pageshow?.({persisted}),
+    state,paints,transforms};
+}
+
+test("return to a visible tab restores board DPR even without a resize or context event", () => {
+  const f=restoredBoardFixture();
+  assert.equal(f.canvas.width,360);
+  f.document.hidden=true; f.visibility();
+  f.window.devicePixelRatio=2;
+  assert.equal(f.canvas.width,360);
+  f.document.hidden=false; f.visibility();
+  assert.equal(f.canvas.width,720);
+  assert.equal(f.canvas.height,720);
+  assert.deepEqual(f.transforms,[2]);
+  assert.deepEqual(f.paints,[false]);
+  assert.deepEqual([f.state.turn,f.state.moveCount],[1,7]);
+});
+
+test("persisted pageshow reconciles board pixels; cold load does not duplicate sizing", () => {
+  const f=restoredBoardFixture();
+  f.window.devicePixelRatio=2;
+  f.dispatchPageShow(false);
+  assert.equal(f.canvas.width,360);
+  assert.deepEqual(f.paints,[]);
+  f.dispatchPageShow(true);
+  assert.equal(f.canvas.width,720);
+  assert.deepEqual(f.paints,[false]);
+});
+
+test("persisted pageshow received while hidden does not paint before visibility", () => {
+  const f=restoredBoardFixture();
+  f.document.hidden=true; f.visibility(); f.window.devicePixelRatio=2;
+  f.dispatchPageShow(true);
+  assert.equal(f.canvas.width,360);
+  assert.deepEqual(f.paints,[]);
+  f.document.hidden=false; f.visibility();
+  assert.equal(f.canvas.width,720);
+  assert.deepEqual(f.paints,[false]);
+});
