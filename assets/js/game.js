@@ -1745,12 +1745,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const cy = rect.top + rect.height * 0.5;
         const maxR = Math.max(window.innerWidth, window.innerHeight) * (isBeta ? 0.72 : 0.48);
 
-        // Shockwave rings
+        // Shockwave rings (Home-only; ordinary ambient ripples share the list).
         const ringColors = isBeta
           ? ["rgba(250, 204, 21, 0.95)", "rgba(239, 68, 68, 0.9)", "rgba(255, 255, 255, 0.85)", "rgba(249, 115, 22, 0.85)"]
           : ["rgba(239, 68, 68, 0.9)", "rgba(249, 115, 22, 0.8)"];
         ringColors.forEach((col, i) => {
           ripples.push({
+            homeUnlock: true,
             x: cx,
             y: cy,
             r: 10 + i * 18,
@@ -1799,12 +1800,52 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       }
 
-      function finishHomeUnlockSequence() {
-        if (state.unlockSafetyTimer) {
-          clearTimeout(state.unlockSafetyTimer);
+      function isTimedHomeUnlock(ua) {
+        return ua?.type === "alpha" || ua?.type === "beta";
+      }
+
+      function clearHomeUnlockSafety() {
+        if (state.unlockSafetyTimer !== null) clearTimeout(state.unlockSafetyTimer);
+        state.unlockSafetyTimer = null;
+      }
+
+      function armHomeUnlockSafety(ua, now) {
+        clearHomeUnlockSafety();
+        if (state.screen !== "home" || state.unlockAnim !== ua || document.hidden || ua.pausedAt !== null) return;
+        const token = setTimeout(() => {
+          if (state.unlockSafetyTimer !== token || state.unlockAnim !== ua || state.screen !== "home") return;
           state.unlockSafetyTimer = null;
+          if (!document.hidden && ua.pausedAt === null) finishHomeUnlockSequence();
+        }, Math.max(0, ua.startTime + ua.duration + 60 - now));
+        state.unlockSafetyTimer = token;
+      }
+
+      function homeUnlockFrameBlocked(now) {
+        const ua = state.unlockAnim;
+        return isTimedHomeUnlock(ua) && (document.hidden || ua.pausedAt !== null || now < ua.paintNotBefore);
+      }
+
+      function syncHomeUnlockVisibility(now) {
+        const ua = state.unlockAnim;
+        if (state.screen !== "home" || !isTimedHomeUnlock(ua)) return;
+        if (document.hidden) {
+          ua.pausedAt ??= now;
+          clearHomeUnlockSafety();
+        } else if (ua.pausedAt !== null) {
+          const gap = Math.max(0, now - Math.max(ua.pausedAt, ua.startTime));
+          if (state.homePerimeterRedUntil === ua.startTime + ua.duration) state.homePerimeterRedUntil += gap;
+          ua.startTime += gap;
+          ua.lastEmberAt += gap;
+          ua.paintNotBefore = now;
+          ua.pausedAt = null;
+          armHomeUnlockSafety(ua, now);
         }
+      }
+
+      function finishHomeUnlockSequence() {
+        clearHomeUnlockSafety();
         state.unlockAnim = null;
+        state.cancelUnlock = null;
         state.unlockVisualHold = null;
         elUnlockOverlay.classList.add("hidden");
         elUnlockOverlay.classList.remove("flex");
@@ -1899,7 +1940,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           btnOmegaEnemy.focus({preventScroll:true});
         }, 2400));
 
-        const finishOmega = () => {
+        const finishOmega = (focus = true) => {
           timers.forEach((id) => clearTimeout(id));
           if (fxRaf) cancelAnimationFrame(fxRaf);
           if (fallRaf) cancelAnimationFrame(fallRaf);
@@ -1914,12 +1955,15 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           elOmegaFallingGoldBtn.classList.add("hidden");
           btnProtoOmega.style.visibility = "";
           state.unlockAnim = null;
+          state.cancelUnlock = null;
           state.unlockVisualHold = null;
           AudioFX.bgmSuppressed = false;
           syncHomeUI();
-          btnProtoOmega.focus({preventScroll:true});
+          if (focus) btnProtoOmega.focus({preventScroll:true});
           if (AudioFX.bgmEnabled) AudioFX.startBgmIfEnabled();
         };
+
+        state.cancelUnlock = () => finishOmega(false);
 
         // Lightning canvas renderer for Phase 9 (2.0s electric discharge around landed gold button)
         const startLightning2Sec = () => {
@@ -2144,7 +2188,6 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           triggerOmegaUnlockSequence();
           return;
         }
-        if (state.unlockSafetyTimer) clearTimeout(state.unlockSafetyTimer);
         const isBeta = type === "beta";
         const duration = isBeta ? 4000 : 3000;
         const breakAt = isBeta ? 1550 : 1350;
@@ -2161,8 +2204,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           duration,
           breakAt,
           revealed: false,
-          lastEmberAt: now
+          lastEmberAt: now,
+          pausedAt: null,
+          paintNotBefore: now,
+          veilUntilElapsed: null
         };
+        state.cancelUnlock = finishHomeUnlockSequence;
         state.homePerimeterRedUntil = now + duration;
         state.homePerimeterPulse = 1.0;
 
@@ -2189,17 +2236,36 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         if (isBeta) AudioFX.playUnlockAlertBeta();
         else AudioFX.playUnlockAlertAlpha();
 
-        state.unlockSafetyTimer = setTimeout(() => {
-          finishHomeUnlockSequence();
-        }, duration + 60);
+        armHomeUnlockSafety(state.unlockAnim, now);
       }
 
       function setScreen(nextScreen) {
-        const enteringResult = nextScreen === "result" && state.screen !== "result";
-        if (state.screen === "result" && nextScreen !== "result") {
-          clearResultShare();
-          if (resultReveal) resultReveal.finished = true;
+        const previous = state.screen;
+        if (previous === "home" && nextScreen !== "home") {
+          if (homeUnlockTimer !== null) clearTimeout(homeUnlockTimer);
+          homeUnlockTimer = null;
+          homeUnlockVisit++;
+          state.cancelUnlock?.();
+          unlockRays.length = 0;
+          unlockSparks.length = 0;
+          for (let i = ripples.length - 1; i >= 0; i--) {
+            if (ripples[i].homeUnlock) ripples.splice(i, 1);
+          }
         }
+        if (previous === "result" && nextScreen !== "result") {
+          if (nextScreen === "game") {
+            if (resultShareDialog?.open) resultShareDialog.close();
+          } else {
+            clearResultShare();
+            resultSharePrepared = false;
+          }
+          if (resultReveal) resultReveal.finished = true;
+        } else if (nextScreen === "home" && resultSharePrepared) {
+          // Board inspection keeps the share ready, but leaving the match does not.
+          clearResultShare();
+          resultSharePrepared = false;
+        }
+        if (previous !== nextScreen) boardFrameAt = null;
         state.screen = nextScreen;
         if (AudioFX.bgmEnabled && AudioFX.ctx && AudioFX.ctx.state === "running") AudioFX.startBgmIfEnabled();
         document.body.classList.toggle("home-active", nextScreen === "home");
@@ -2209,22 +2275,45 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         screenGame.classList.toggle("screen-hidden", nextScreen !== "game");
         screenResult.classList.toggle("screen-hidden", nextScreen !== "result");
         if (nextScreen === "game") {
-          resizeCanvas();
+          resizeCanvas(true);
           requestAnimationFrame(resizeCanvas);
         } else if (nextScreen === "result") {
-          if (enteringResult) resultReveal = null;
-          resultSnapshotTime = performance.now();
-          beginResultReveal(resultSnapshotTime);
-          renderResultSnapshot(resultSnapshotTime, true);
-          prepareResultShare();
-        } else if (nextScreen === "home" && state.pendingUnlockAnim) {
-          const pending = state.pendingUnlockAnim;
-          state.pendingUnlockAnim = null;
-          setTimeout(() => {
-            if (state.screen === "home") triggerHomeUnlockSequence(pending);
-          }, 90);
+          const key = resultBoardKey();
+          const first = resultPresentationKey !== key;
+          if (first) {
+            resultPresentationKey = key;
+            resultSnapshotTime = performance.now();
+            resultReveal = null;
+            beginResultReveal(resultSnapshotTime);
+          }
+          renderResultSnapshot(performance.now(), first);
+          if (first || !resultSharePrepared) {
+            prepareResultShare();
+            resultSharePrepared = true;
+          }
+        } else if (nextScreen === "home") {
+          scheduleHomeUnlock();
         }
       }
+
+      function scheduleHomeUnlock() {
+        const pending = state.pendingUnlockAnim;
+        if (!pending || homeUnlockTimer !== null || state.unlockAnim || document.hidden) return;
+        const visit = homeUnlockVisit;
+        homeUnlockTimer = setTimeout(() => {
+          if (homeUnlockVisit !== visit) return;
+          homeUnlockTimer = null;
+          if (state.screen !== "home" || document.hidden || state.pendingUnlockAnim !== pending || state.unlockAnim) return;
+          state.pendingUnlockAnim = null;
+          triggerHomeUnlockSequence(pending);
+        }, 90);
+      }
+
+      let homeUnlockTimer = null;
+      let homeUnlockVisit = 0;
+      let resultPresentationKey = null;
+      let resultSharePrepared = false;
+      let boardFrameAt = null;
 
       function syncSoundUI() {
         const isOn = AudioFX.enabled;
@@ -3824,16 +3913,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const prior = state.cpuUndoHistory.pop();
         // Stop callbacks associated with the superseded board, not just its UI.
         state.sessionId++;
-        cpuWorkerReqId++;
+        cancelCpuSearch();
         if (state.cpuTimer !== null) clearTimeout(state.cpuTimer);
         if (state.passTimer !== null) clearTimeout(state.passTimer);
-        if (cpuWorkerSession !== null && cpuWorker) {
-          cpuWorker.onmessage = null;
-          cpuWorker.onerror = null;
-          cpuWorker.terminate();
-          cpuWorker = null;
-        }
-        cpuWorkerSession = null;
         state.cpuTimer = null;
         state.passTimer = null;
         state.anim = null;
@@ -4010,68 +4092,119 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       let cpuWorker = null;
       let cpuWorkerReqId = 0;
       let cpuWorkerFailed = false;
-      let cpuWorkerSession = null;
+      let cpuRequest = null;
+      let cpuReplyTimer = null;
+      let cpuReplyCheck = null;
+      // Ω's worker search budget is 850ms. Leave ample scheduling headroom.
+      const CPU_REPLY_LIMIT_MS = 6000;
+
+      function pauseCpuReplyTimer() {
+        if (cpuReplyTimer !== null) clearTimeout(cpuReplyTimer);
+        cpuReplyTimer = null;
+      }
+
+      function armCpuReplyTimer() {
+        if (!document.hidden && cpuReplyCheck && cpuReplyTimer === null) {
+          cpuReplyTimer = setTimeout(cpuReplyCheck, CPU_REPLY_LIMIT_MS);
+        }
+      }
+
+      function clearCpuReplyTimer() {
+        pauseCpuReplyTimer();
+        cpuReplyCheck = null;
+      }
+
+      function retireCpuWorker() {
+        const worker = cpuWorker;
+        cpuWorker = null;
+        if (!worker) return;
+        worker.onmessage = worker.onerror = worker.onmessageerror = null;
+        worker.terminate();
+      }
+
+      function cancelCpuSearch() {
+        clearCpuReplyTimer();
+        if (cpuRequest && !cpuRequest.ready) retireCpuWorker();
+        cpuRequest = null;
+      }
+
+      function isCurrentCpuTurn(session) {
+        return state.sessionId === session && state.screen === "game" &&
+          !state.gameOver && state.mode === "cpu" && state.turn === getCpuColor();
+      }
+
+      function acceptCpuReply(request, move = null) {
+        if (cpuRequest !== request || request.ready || !isCurrentCpuTurn(request.session)) return;
+        clearCpuReplyTimer();
+        request.ready = true;
+        request.move = move;
+        flushCpuTurn();
+      }
+
+      function flushCpuTurn() {
+        const request = cpuRequest;
+        if (document.hidden || boardHiddenAt !== null || !request?.ready ||
+            !isCurrentCpuTurn(request.session)) return;
+        // Claim before calling either path: a resumed tab or duplicate reply
+        // must not apply the same turn again, even when the move does not exist.
+        cpuRequest = null;
+        state.busy = false;
+        const {move} = request;
+        if (Number.isInteger(move?.r) && Number.isInteger(move?.c) &&
+            state.board[move.r]?.[move.c] === EMPTY && executeMove(move.r, move.c)) return;
+        const fallback = chooseCpuMove();
+        if (!fallback || !executeMove(fallback.r, fallback.c)) advanceTurn();
+      }
+
+      function failCpuWorker(worker, request, disableWorker = true) {
+        if (worker !== cpuWorker || cpuRequest !== request || request.ready) return;
+        retireCpuWorker();
+        cpuWorkerFailed = disableWorker;
+        acceptCpuReply(request);
+      }
 
       function getCpuWorker() {
         if (cpuWorkerFailed || typeof Worker === "undefined") return null;
         if (cpuWorker) return cpuWorker;
         try {
-          const w = new Worker(new URL("../workers/cpu.js", import.meta.url));
-          w.onmessage = (ev) => {
-            const msg = ev.data;
-            if (!msg || msg.reqId !== cpuWorkerReqId) return;
-            cpuWorkerSession = null;
-            if (state.sessionId !== msg.sessionId || state.gameOver) return;
-            state.busy = false;
-            if (msg.ok && msg.move) {
-              executeMove(msg.move.r, msg.move.c);
-            } else if (msg.ok) {
-              advanceTurn();
-            } else {
-              const mv = chooseCpuMove();
-              if (mv) executeMove(mv.r, mv.c);
-              else advanceTurn();
-            }
-          };
-          w.onerror = () => {
-            if (cpuWorker !== w) return;
-            cpuWorkerFailed = true;
-            try { w.terminate(); } catch (e) {}
-            cpuWorker = null;
-            const failedSession = cpuWorkerSession;
-            cpuWorkerSession = null;
-            if (failedSession === state.sessionId && state.screen === "game" &&
-                !state.gameOver && state.mode === "cpu" && state.turn === getCpuColor()) {
-              state.busy = false;
-              const mv = chooseCpuMove();
-              if (mv) executeMove(mv.r, mv.c);
-              else advanceTurn();
-            }
-          };
-          cpuWorker = w;
-          return cpuWorker;
-        } catch (e) {
+          cpuWorker = new Worker(new URL("../workers/cpu.js", import.meta.url));
+        } catch (error) {
           cpuWorkerFailed = true;
-          return null;
         }
+        return cpuWorker;
       }
 
       function scheduleCpuIfNeeded() {
-        if (state.gameOver || state.mode !== "cpu" || state.turn !== getCpuColor()) return;
-        const activeSession = state.sessionId;
+        const session = state.sessionId;
+        if (!isCurrentCpuTurn(session) || state.cpuTimer !== null || cpuRequest) return;
         state.busy = true;
         updateGameUI();
         const delayMs = state.difficulty === "proto_omega" ? 220 : 340;
         state.cpuTimer = setTimeout(() => {
           state.cpuTimer = null;
-          if (state.sessionId !== activeSession || state.gameOver) return;
+          if (!isCurrentCpuTurn(session)) return;
+          const request = {session, id:++cpuWorkerReqId, ready:false, move:null};
+          cpuRequest = request;
           const worker = getCpuWorker();
-          if (worker) {
-            const reqId = ++cpuWorkerReqId;
-            cpuWorkerSession = activeSession;
+          if (!worker) {
+            acceptCpuReply(request);
+            return;
+          }
+          worker.onmessage = ({data}) => {
+            if (worker !== cpuWorker || !data || data.reqId !== request.id || data.sessionId !== session) return;
+            acceptCpuReply(request, data.ok === true ? data.move : null);
+          };
+          worker.onerror = worker.onmessageerror = () => failCpuWorker(worker, request);
+          cpuReplyCheck = () => {
+            if (worker !== cpuWorker || cpuRequest !== request || request.ready) return;
+            cpuReplyTimer = null;
+            if (!document.hidden) failCpuWorker(worker, request, false);
+          };
+          armCpuReplyTimer();
+          try {
             worker.postMessage({
-              sessionId: activeSession,
-              reqId,
+              sessionId: session,
+              reqId: request.id,
               board: state.board,
               boardSize: BOARD_SIZE,
               difficulty: state.difficulty,
@@ -4079,11 +4212,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
               playerColor: state.playerColor,
               moveCount: state.moveCount
             });
-          } else {
-            state.busy = false;
-            const mv = chooseCpuMove();
-            if (mv) executeMove(mv.r, mv.c);
-            else advanceTurn();
+          } catch (error) {
+            failCpuWorker(worker, request);
           }
         }, delayMs);
       }
@@ -4262,7 +4392,8 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const pixels = Math.floor(size * dpr);
         if (resultSnapshotCanvas.width !== pixels || resultSnapshotCanvas.height !== pixels) {
-          resultSnapshotCanvas.width = resultSnapshotCanvas.height = pixels;
+          if (resultSnapshotCanvas.width !== pixels) resultSnapshotCanvas.width = pixels;
+          if (resultSnapshotCanvas.height !== pixels) resultSnapshotCanvas.height = pixels;
         }
         resultSnapshotCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         resultSnapshotCtx.clearRect(0, 0, size, size);
@@ -4540,7 +4671,11 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
       function startNewMatch() {
         resultReveal = null;
+        resultPresentationKey = null;
+        resultSharePrepared = false;
+        clearResultShare();
         state.sessionId++;
+        cancelCpuSearch();
         state.cpuUndoHistory.length = 0;
         state.cpuUndoCount = 0;
         if (state.cpuTimer) { clearTimeout(state.cpuTimer); state.cpuTimer = null; }
@@ -4618,8 +4753,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
       let viewportWidth = 0;
       let viewportHeight = 0;
+      let boardBackingDpr = 0;
 
-      function resizeCanvas() {
+      function resizeCanvas(restored = false) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const viewport = window.visualViewport;
         const layoutViewport = !viewport || Math.abs(viewport.scale - 1) > 0.01;
@@ -4634,11 +4770,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
         const ambientWidth = Math.floor(vw * dpr);
         const ambientHeight = Math.floor(vh * dpr);
-        if (ambientCanvas.width !== ambientWidth || ambientCanvas.height !== ambientHeight) {
-          ambientCanvas.width = ambientWidth;
-          ambientCanvas.height = ambientHeight;
-          ambientCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
+        if (ambientCanvas.width !== ambientWidth) ambientCanvas.width = ambientWidth;
+        if (ambientCanvas.height !== ambientHeight) ambientCanvas.height = ambientHeight;
+        ambientCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
         if (state.screen === "result") {
           renderResultSnapshot();
@@ -4655,11 +4789,17 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
         const rect = canvas.getBoundingClientRect();
         const size = Math.floor(Math.min(rect.width, rect.height));
-        if (size > 0) {
-          canvasCssSize = size;
-          canvas.width = Math.floor(size * dpr);
-          canvas.height = Math.floor(size * dpr);
+        if (size <= 0) return;
+        const pixels = Math.max(1, Math.floor(size * dpr));
+        const changed = canvas.width !== pixels || canvas.height !== pixels ||
+          size !== canvasCssSize || dpr !== boardBackingDpr;
+        if (canvas.width !== pixels) canvas.width = pixels;
+        if (canvas.height !== pixels) canvas.height = pixels;
+        canvasCssSize = size;
+        boardBackingDpr = dpr;
+        if (changed || restored === true) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          if (!document.hidden) renderGameBoard(performance.now(), false);
         }
       }
 
@@ -5472,6 +5612,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       }
 
       function renderAmbient(now) {
+        if (state.screen === "home" && homeUnlockFrameBlocked(now)) return;
         const w = window.innerWidth;
         const h = window.innerHeight;
         ambientCtx.clearRect(0, 0, w, h);
@@ -5497,12 +5638,13 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
                 void screenHome.offsetWidth;
                 screenHome.classList.add("unlock-screen-shake");
                 elUnlockFlashVeil.style.background = "radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.52), rgba(250, 204, 21, 0.34) 45%, rgba(239, 68, 68, 0.22) 80%)";
-                setTimeout(() => {
-                  if (state.unlockAnim) {
-                    elUnlockFlashVeil.style.background = "radial-gradient(circle at 50% 60%, rgba(250, 204, 21, 0.24), rgba(239, 68, 68, 0.18) 55%, rgba(0,0,0,0.32) 100%)";
-                  }
-                }, 220);
+                ua.veilUntilElapsed = elapsed + 220;
               }
+            }
+
+            if (ua.isBeta && ua.veilUntilElapsed !== null && elapsed >= ua.veilUntilElapsed) {
+              ua.veilUntilElapsed = null;
+              elUnlockFlashVeil.style.background = "radial-gradient(circle at 50% 60%, rgba(250, 204, 21, 0.24), rgba(239, 68, 68, 0.18) 55%, rgba(0,0,0,0.32) 100%)";
             }
 
             // Beta解放後の継続ゴールド火花エフェクト
@@ -5711,7 +5853,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
       // トップオセロアイコン：盤面中央4マスのように四角く時計回りシフト
       // ================================================================
       function renderHomeEmblem(now) {
-        if (state.screen !== "home") return;
+        if (state.screen !== "home" || homeUnlockFrameBlocked(now)) return;
         const c = emblemCtx;
         const w = emblemCanvas.width;
         const h = emblemCanvas.height;
@@ -5870,16 +6012,23 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         }
       }
 
-      function renderGameBoard(now) {
+      function renderGameBoard(now, advanceAnimation = true) {
+        // Some browsers can deliver a queued rAF during a visibility change.
+        // Wait for the resume clock adjustment before drawing or settling local play.
+        if (state.mode !== "online" && (document.hidden || boardHiddenAt !== null)) return;
         if (state.screen !== "game") {
           syncOmegaBoardChassis(now, false);
           return;
         }
         const omegaMode = isOmegaBattle();
         syncOmegaBoardChassis(now, omegaMode);
-        const diff = state.targetTilt - state.tilt;
-        if (Math.abs(diff) > 0.002) state.tilt += diff * 0.16;
-        else state.tilt = state.targetTilt;
+        if (advanceAnimation) {
+          const elapsed = boardFrameAt === null ? 1000 / 60 : Math.min(50, Math.max(0, now - boardFrameAt));
+          boardFrameAt = now;
+          const diff = state.targetTilt - state.tilt;
+          if (Math.abs(diff) > 0.002) state.tilt += diff * (1 - 0.84 ** (elapsed * 60 / 1000));
+          else state.tilt = state.targetTilt;
+        }
 
         const cam = getCameraParams();
         const u = getCellUnit();
@@ -5891,7 +6040,9 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           drawCellFrame3D(state.lastMove.r, state.lastMove.c, omegaMode ? "rgba(254, 240, 138, 0.96)" : "rgba(249, 115, 22, 0.9)", 2.3, false, cam);
         }
 
-        const canInteract = !state.busy && !state.gameOver && !(state.mode === "cpu" && state.turn === getCpuColor());
+        const canInteract = !state.busy && !state.gameOver &&
+          !(state.mode === "cpu" && state.turn === getCpuColor()) &&
+          !(state.mode === "online" && state.online.active && state.turn !== state.online.myColor);
         if (canInteract) {
           const legal = getLegalMoves(state.board, state.turn);
           for (const mv of legal) {
@@ -5932,7 +6083,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         let animDoneCallback = null;
 
         if (state.anim && state.anim.type === "shift") {
-          const t = Math.min(1, (now - state.anim.startTime) / state.anim.duration);
+          const t = Math.max(0, Math.min(1, (now - state.anim.startTime) / state.anim.duration));
           const eased = easeInOutCubic(t);
           const fb = state.anim.fromBoard;
           for (let r = 0; r < BOARD_SIZE; r++) {
@@ -5951,7 +6102,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           if (t >= 1) animDoneCallback = state.anim.onDone;
         } else if (state.anim && state.anim.type === "flip") {
           const elapsed = now - state.anim.startTime;
-          const totalT = Math.min(1, elapsed / state.anim.duration);
+          const totalT = Math.max(0, Math.min(1, elapsed / state.anim.duration));
           const flipIndexMap = new Map();
           state.anim.flips.forEach(([fr, fc], idx) => flipIndexMap.set(`${fr},${fc}`, idx));
           const [pr, pc] = state.anim.placed;
@@ -5988,11 +6139,11 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           drawDisc3D(ctx, item.bx, item.by, item.bz, item.color, cam, item.flipScale, item.popScale, 1);
         }
 
-        if (omegaMode) {
+        if (omegaMode && advanceAnimation) {
           renderOmegaBoardLightning(cam, now);
         }
 
-        if (animDoneCallback) animDoneCallback();
+        if (advanceAnimation && animDoneCallback) animDoneCallback();
       }
 
       function tick(now) {
@@ -6473,6 +6624,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
 
       gameBtnHome.addEventListener("click", () => {
         state.sessionId++;
+        cancelCpuSearch();
         if (state.mode === "online") {
           state.anim = null;
           pendingSnapshot = null;
@@ -6671,7 +6823,12 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           countMatch(s.matchId);
         }
         const alreadyFinished = s.matchId === renderedMatch && state.gameOver;
-        if (s.matchId !== renderedMatch) resultReveal = null;
+        if (s.matchId !== renderedMatch) {
+          resultReveal = null;
+          resultPresentationKey = null;
+          resultSharePrepared = false;
+          clearResultShare();
+        }
         state.sessionId++;
         state.anim = null; pendingSnapshot = null;
         renderedMatch = s.matchId;
@@ -6807,9 +6964,54 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         else cloud.reconnect();
       });
       window.addEventListener("online", () => cloud.reconnect());
+      let boardHiddenAt = document.hidden ? performance.now() : null;
+      let canvasRestorePending = false;
+      let emblemRestorePending = false;
       document.addEventListener("visibilitychange", () => {
-        syncResultRevealVisibility(performance.now());
-        if (document.visibilityState === "visible") cloud.reconnect();
+        const now = performance.now();
+        syncResultRevealVisibility(now);
+        if (state.screen === "home") syncHomeUnlockVisibility(now);
+        if (document.hidden) {
+          boardHiddenAt ??= now;
+          pauseCpuReplyTimer();
+          return;
+        }
+        // Only local presentation resumes where it left off. Server snapshots,
+        // rules/state, and the CPU/timer clocks keep their existing owners.
+        if (boardHiddenAt !== null && state.screen === "game" && state.mode !== "online" && state.anim) {
+          state.anim.startTime += Math.max(0, now - Math.max(boardHiddenAt, state.anim.startTime));
+        }
+        boardHiddenAt = null;
+        boardFrameAt = null;
+        armCpuReplyTimer();
+        if (state.screen === "home") scheduleHomeUnlock();
+        // DPR or the slot can change while hidden without a resize event.
+        const restoredCanvas = canvasRestorePending;
+        canvasRestorePending = false;
+        resizeCanvas(restoredCanvas);
+        if (emblemRestorePending) {
+          emblemRestorePending = false;
+          if (state.screen === "home") renderHomeEmblem(now);
+        }
+        cloud.reconnect();
+        flushCpuTurn();
+      });
+
+      for (const surface of [canvas, ambientCanvas, resultSnapshotCanvas]) {
+        surface.addEventListener("contextrestored", () => {
+          if (document.hidden) canvasRestorePending = true;
+          else resizeCanvas(true);
+        });
+      }
+      emblemCanvas.addEventListener("contextrestored", () => {
+        if (document.hidden) emblemRestorePending = true;
+        else if (state.screen === "home") renderHomeEmblem(performance.now());
+      });
+
+      window.addEventListener("pageshow", (event) => {
+        if (!event.persisted) return;
+        if (document.hidden) canvasRestorePending = true;
+        else resizeCanvas(true);
       });
 
       // Online status and long localized labels can change the slot without resizing the viewport.
