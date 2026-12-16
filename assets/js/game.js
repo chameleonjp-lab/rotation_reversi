@@ -5611,6 +5611,25 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         return { px: x + r + Math.cos(a) * r, py: y + r + Math.sin(a) * r, angle: a + Math.PI / 2 };
       }
 
+      // These three Home decorations use positive dimensions and one circular radius.
+      // Keep native draw behavior; on older Canvas 2D, append the same closed path.
+      function appendHomeRoundedFrame(ctx, x, y, width, height, radius) {
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(x, y, width, height, radius);
+          return;
+        }
+        const r = Math.min(radius, width / 2, height / 2);
+        const right = x + width;
+        const bottom = y + height;
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(right, y, right, bottom, r);
+        ctx.arcTo(right, bottom, x, bottom, r);
+        ctx.arcTo(x, bottom, x, y, r);
+        ctx.arcTo(x, y, right, y, r);
+        ctx.closePath();
+        ctx.moveTo(x, y);
+      }
+
       function renderAmbient(now) {
         if (state.screen === "home" && homeUnlockFrameBlocked(now)) return;
         const w = window.innerWidth;
@@ -5695,7 +5714,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
           // 外周の微細な基板レール（ロック押下時は1秒間レッド警告発光）
           ambientCtx.save();
           ambientCtx.beginPath();
-          ambientCtx.roundRect(rx, ry, rw, rh, cr);
+          appendHomeRoundedFrame(ambientCtx, rx, ry, rw, rh, cr);
           ambientCtx.strokeStyle = isRedAlert ? "rgba(239, 68, 68, 0.42)" : "rgba(249, 115, 22, 0.14)";
           ambientCtx.lineWidth = isRedAlert ? 1.8 : 1.2;
           ambientCtx.stroke();
@@ -5865,7 +5884,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         const outerHalf = 78;
         c.save();
         c.beginPath();
-        c.roundRect(cx - outerHalf, cy - outerHalf, outerHalf * 2, outerHalf * 2, 22);
+        appendHomeRoundedFrame(c, cx - outerHalf, cy - outerHalf, outerHalf * 2, outerHalf * 2, 22);
         const bezelGrad = c.createLinearGradient(cx - outerHalf, cy - outerHalf, cx + outerHalf, cy + outerHalf);
         bezelGrad.addColorStop(0, "#252b27");
         bezelGrad.addColorStop(1, "#0d110e");
@@ -5878,7 +5897,7 @@ import { LANG_ORDER, currentLang, loadSavedLang, saveLang, getAltButtonLabel, ge
         // 内側の電子基板オセログリーン2×2ミニ盤面
         const boardHalf = 64;
         c.beginPath();
-        c.roundRect(cx - boardHalf, cy - boardHalf, boardHalf * 2, boardHalf * 2, 12);
+        appendHomeRoundedFrame(c, cx - boardHalf, cy - boardHalf, boardHalf * 2, boardHalf * 2, 12);
         const pcbGrad = c.createLinearGradient(cx - boardHalf, cy - boardHalf, cx + boardHalf, cy + boardHalf);
         pcbGrad.addColorStop(0, "#0f683f");
         pcbGrad.addColorStop(1, "#073822");
