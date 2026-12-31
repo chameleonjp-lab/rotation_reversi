@@ -74,6 +74,72 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Prepare only the old link, without the game or any score submission
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir legacy-site
+          cat > legacy-site/index.html <<'ENTRY'
+          <!doctype html>
+          <html lang="ja"><head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <meta name="referrer" content="no-referrer">
+          <title>回転リバーシ — Rotation Reversi</title>
+          <link rel="canonical" href="https://chameleonjp.com/rotation_reversi/">
+          <meta property="og:title" content="回転リバーシ — Rotation Reversi">
+          <meta property="og:url" content="https://chameleonjp.com/rotation_reversi/">
+          <meta property="og:image" content="https://chameleonjp.com/rotation_reversi/assets/images/rotation-reversi-share-v1.jpg">
+          <noscript><meta http-equiv="refresh" content="0;url=https://chameleonjp.com/rotation_reversi/"></noscript>
+          </head><body>
+          <a href="https://chameleonjp.com/rotation_reversi/">回転リバーシ — Rotation Reversi ｜ chameleonjp.com</a>
+          <script>
+          (() => {
+            if (location.origin !== 'https://chameleonjp-lab.github.io') return;
+            const target = new URL('https://chameleonjp.com/rotation_reversi/');
+            const query = new URLSearchParams(location.search);
+            const lang = query.get('lang');
+            if (['ja','en','es','pt-BR','zh-Hans','fr','de','ko','ru','it','zh-Hant','id','tr','vi','th'].includes(lang))
+              target.searchParams.set('lang', lang);
+            for (const key of ['mode','difficulty','course','tab','metric']) {
+              const value = query.get(key);
+              if (value && /^[a-zA-Z0-9_-]{1,64}$/.test(value)) target.searchParams.set(key, value);
+            }
+            document.querySelector('a').href = target.href;
+            let moved = false;
+            function move() {
+              if (moved) return;
+              moved = true;
+              location.replace(target.href);
+            }
+            // Only the existing sender can flush previously queued starts.
+            setTimeout(move, 1500);
+            import('/chameleonjp_lab/migration-retry.mjs')
+              .then(module => module.retryPending())
+              .then(result => result.pending ? setTimeout(move, 700) : move(), move);
+          })();
+          </script></body></html>
+          ENTRY
+          cp legacy-site/index.html legacy-site/play.html
+          curl -q --proto '=https' --retry 2 --max-time 30 -fsS 'https://chameleonjp.com/rotation_reversi/' -o "$RUNNER_TEMP/destination.html"
+          grep -qi '<title' "$RUNNER_TEMP/destination.html"
+          if grep -q 'migration-retry.mjs' "$RUNNER_TEMP/destination.html"; then exit 1; fi
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        with:
+          name: legacy-entry
+          path: legacy-site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        with:
+          artifact_name: legacy-entry
+      - name: Match the published old address to the exact redirect
+        if: success()
+        shell: bash
+        run: |
+          set -eu
+          for n in {1..10}; do
+            if curl -q --proto '=https' -fsS --max-time 15 "https://chameleonjp-lab.github.io/rotation_reversi/?release=$GITHUB_SHA-$n" -o "$RUNNER_TEMP/entry" && cmp -s "$RUNNER_TEMP/entry" legacy-site/index.html; then exit 0; fi
+            sleep 6
+          done
+          exit 1
